@@ -1,0 +1,107 @@
+[
+  {
+    "id": "2b07c3f0",
+    "title": "6 Quantum X-entropy in generalized quantum evidence theory",
+    "filename": "2b07c3f0_6 Quantum X-entropy in generalized quantum evidence theory.pdf",
+    "original_filename": "6 Quantum X-entropy in generalized quantum evidence theory.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-23T15:44:02.823343",
+    "file_size": 2064844,
+    "tags": [],
+    "total_pages": 27,
+    "favorite": false,
+    "note": "",
+    "metadata": {
+      "title": "Quantum X-entropy in generalized quantum evidence theory",
+      "authors": "Fuyuan Xiao",
+      "affiliation": "Available online 25 May 2023",
+      "abstract": "Information Sciences 643 (2023) 119177\nAvailable online 25 May 2023\n0020-0255/© 2023 Elsevier Inc. All rights reserved.\nContents lists available at ScienceDirect\nInformation Sciences\njournal homepage: www.elsevier.com/locate/ins\nQuantum X-entropy in generalized quantum evidence theory\nFuyuan Xiao\nSchool of Big Data and Software Engineering, Chongqing University, Chongqing 401331, China\nA R T I C L E \nI N F O\nA B S T R A C T\nKeywords:\nGeneralized quantum evidence theory\nGeneralized quantum mass function\nQuantum X-entropy\nVon Neumann entropy\nUncertainty measure\nGeneralized quantum evidence theory (GQET) is eﬀective for uncertainty reasoning from the view \nof the quantum framework in an open world. However, how to construct the quantum model of \nGQET to bridge evidence theory and quantum theory remains an open issue. In this paper, a new \nquantum model of GQET is proposed, which provides a new perspective to express and handle \nthe generalized quantum mass function with more explicit physical meanings. Speciﬁcally, a new \nquantum model for the generalized quantum mass function in GQET is ﬁrst proposed, which \nrepresents the generalized quantum mass function as a mixed quantum system of quantum pure \nstates. In addition, belief and plausibility measurement functions are newly deﬁned in terms of \nthe generalized quantum mass function in GQET, which represent the upper and lower bounds \nto support decision-making by means of the new quantum model. In addition, a new quantum \nX-entropy is proposed to measure the uncertainty of the generalized quantum mass function in \nGQET. The proposed quantum X-entropy can be viewed as the generalized model of classical von \nNeumann entropy. In particular, when the basic belief amplitude assignment of a GQBBA is in \naccordance with a probability distribution, quantum X-entropy degenerates into von Neumann \nentropy. Numerical examples demonstrate the eﬀectiveness of the new quantum model of GQET \nas well as quantum X-entropy.\n1.",
+      "keywords": "Generalized quantum evidence theory",
+      "doi": "10.1016/j.ins.2023.119177"
+    }
+  },
+  {
+    "id": "0497bea9",
+    "title": "qgfn",
+    "filename": "0497bea9_qgfn.pdf",
+    "original_filename": "qgfn.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-23T15:44:58.095780",
+    "file_size": 1213408,
+    "tags": [],
+    "total_pages": 11,
+    "favorite": false,
+    "note": "",
+    "metadata": {
+      "title": "Multisource Information Fusion for Pattern",
+      "authors": "Classification",
+      "affiliation": "To bridge the gap in existing methods, we propose a novel",
+      "abstract": "—This paper addresses the challenge of uncertainty modeling and reasoning within the Generalized Quantum Evi- dence Theory (GQET) framework, focusing on the generation of Generalized Quantum Basic Belief Assignment (GQBBA). To bridge the gap in existing methods, we propose a novel GQBBA generation mechanism combined with a frequency selection strategy designed to enhance model performance. Our approach is applied to pattern classification tasks in multisource information fusion and benchmarked against several state-of- the-art techniques. Experimental results demonstrate that the proposed QGFN-based method achieves superior performance, delivering the highest average classification accuracy while sig- nificantly reducing standard deviation. The integration of discrete fourier transform (DFT) and a distance-based frequency selection mechanism further enhances classification precision and stability. By offering a practical and efficient solution for GQBBA gener- ation, this work advances uncertainty representation in GQET and improves decision-making in complex scenarios. Potential applications span diverse domains, including bioinformatics, finance, and other fields requiring robust uncertainty modeling.",
+      "keywords": "",
+      "doi": ""
+    }
+  },
+  {
+    "id": "57eb6ece",
+    "title": "3 从量子力学到量子决策",
+    "filename": "57eb6ece_3 从量子力学到量子决策.pdf",
+    "original_filename": "3 从量子力学到量子决策.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-23T15:47:27.980566",
+    "file_size": 1320994,
+    "tags": [],
+    "total_pages": 46,
+    "favorite": false,
+    "note": "",
+    "metadata": {
+      "title": "– 描述一类新的不确定性",
+      "authors": "",
+      "affiliation": "",
+      "abstract": "",
+      "keywords": "",
+      "doi": ""
+    }
+  },
+  {
+    "id": "4fb66adb",
+    "title": "1 量子信息处理技术",
+    "filename": "4fb66adb_1 量子信息处理技术.pdf",
+    "original_filename": "1 量子信息处理技术.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-23T15:48:19.674326",
+    "file_size": 15605251,
+    "tags": [],
+    "total_pages": 20,
+    "favorite": false,
+    "note": "",
+    "metadata": {
+      "title": "的",
+      "authors": "",
+      "affiliation": "",
+      "abstract": "",
+      "keywords": "",
+      "doi": ""
+    }
+  },
+  {
+    "id": "9438f22d",
+    "title": "2 当概率成为复数",
+    "filename": "9438f22d_2 当概率成为复数.pdf",
+    "original_filename": "2 当概率成为复数.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-23T16:31:32.887144",
+    "file_size": 1419620,
+    "tags": [],
+    "total_pages": 28,
+    "favorite": false,
+    "note": "",
+    "metadata": {
+      "title": "得到。然而一个疑问是：究竟这样一种纯数学游戏般的概率扩充究竟有什么实际意义呢？本",
+      "authors": "",
+      "affiliation": "",
+      "abstract": "讲就是一种旋转操作，而旋转操作会保持向量的模（即向量长度）不改变。所以对于任何一\n个复数概率分布所对应的状态向量\nD\ny\nU\nx\nA\n\n\n\n来说，由于它的模必须是1，所以无论\n你转换到哪一个坐标系，它都保持长度不变，也就能保证新的向量所对应的经典概率分布是\n一个良定义的概率分布，即各个分量上面的概率求和为1。正是因为概率幅而非概率具有这\n种旋转模不变的性质，所以我们只能对复数概率进行坐标变换的定义。 \n（2）、盒子中的萤火虫 \n \n下面我们用一个宏观系统的例子来说明不兼容属性对。这个例子最早是由Cohen（参见：\nCohen,D.W., An",
+      "keywords": "",
+      "doi": ""
+    }
+  }
+]

@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>科研文献智能解析与知识服务系统</title>
+    <!-- 使用 unpkg.com CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="https://unpkg.com/echarts@5/dist/echarts.min.js"></script>
+    <script src="https://unpkg.com/pdfjs-dist@3/build/pdf.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@fortawesome/fontawesome-free@6.5.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #409EFF;
+            --primary-dark: #337ecc;
+            --bg: #f0f2f5;
+            --card-bg: rgba(255,255,255,0.85);
+            --text: #1a2332;
+            --text-secondary: #6b7a8f;
+            --border: rgba(26,35,50,0.06);
+            --success: #67c23a;
+            --warning: #e6a23c;
+            --danger: #f56c6c;
+            --radius: 16px;
+            --shadow: 0 20px 60px rgba(26,35,50,0.12);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+            background: linear-gradient(135deg, #e8edf5 0%, #d5dce8 100%);
+            min-height: 100vh; padding: 20px; color: var(--text);
+        }
+        .container {
+            max-width: 960px; margin: 0 auto;
+            background: var(--card-bg); backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 0; border-radius: 24px;
+            box-shadow: var(--shadow); border: 1px solid rgba(255,255,255,0.5);
+            overflow: hidden;
+        }
+        .header {
+            display: flex; align-items: center; gap: 14px;
+            padding: 32px 40px 24px;
+            border-bottom: 1px solid var(--border);
+        }
+        .header-icon {
+            width: 48px; height: 48px;
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            border-radius: 14px; display: flex; align-items: center; justify-content: center;
+            font-size: 24px; color: white; flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(64,158,255,0.3);
+        }
+        .header-text h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+        .header-text p { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+
+        .tab-nav {
+            display: flex; gap: 0; padding: 0 40px;
+            border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.3);
+        }
+        .tab-btn {
+            padding: 14px 24px; font-size: 14px; font-weight: 600;
+            border: none; background: none; cursor: pointer;
+            color: var(--text-secondary); border-bottom: 3px solid transparent;
+            transition: all 0.2s; display: flex; align-items: center; gap: 8px;
+        }
+        .tab-btn:hover { color: var(--primary); }
+        .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+        .tab-btn .badge {
+            background: rgba(64,158,255,0.12); color: var(--primary);
+            font-size: 11px; padding: 1px 8px; border-radius: 10px; font-weight: 700;
+        }
+        .tab-content { padding: 32px 40px; min-height: 400px; }
+
+        .upload-zone {
+            border: 2px dashed rgba(64,158,255,0.35); border-radius: var(--radius);
+            padding: 32px; text-align: center; cursor: pointer; transition: all 0.3s;
+            background: linear-gradient(135deg, rgba(64,158,255,0.04), rgba(64,158,255,0.08));
+            margin-bottom: 24px;
+        }
+        .upload-zone:hover {
+            border-color: var(--primary); transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(64,158,255,0.12);
+        }
+        .upload-zone .icon { font-size: 42px; color: var(--primary); opacity: 0.8; margin-bottom: 8px; }
+        .upload-zone h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+        .upload-zone p { font-size: 13px; color: var(--text-secondary); }
+
+        .btn {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 10px 22px; border-radius: 12px; border: none;
+            font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.25s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white; box-shadow: 0 4px 12px rgba(64,158,255,0.3);
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(64,158,255,0.4); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-sm { padding: 6px 14px; font-size: 12px; border-radius: 8px; }
+        .btn-outline {
+            background: white; color: var(--primary); border: 1px solid var(--primary);
+        }
+        .btn-outline:hover { background: rgba(64,158,255,0.06); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-success { background: var(--success); color: white; }
+
+        .msg {
+            display: inline-block; margin-top: 12px; padding: 8px 16px;
+            border-radius: 10px; font-size: 13px; font-weight: 500;
+        }
+        .msg.success { background: rgba(103,194,58,0.1); color: #529b2e; }
+        .msg.error { background: rgba(245,108,108,0.1); color: #c45656; }
+        .msg.info { background: rgba(64,158,255,0.1); color: var(--primary); }
+
+        .section-bar {
+            display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
+        }
+        .section-bar h2 { font-size: 17px; font-weight: 700; }
+        .doc-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+        .doc-item {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 14px 18px; background: rgba(255,255,255,0.6); border-radius: 14px;
+            border: 1px solid var(--border); transition: all 0.25s;
+        }
+        .doc-item:hover { background: white; box-shadow: 0 4px 16px rgba(26,35,50,0.06); transform: translateX(3px); }
+        .doc-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+        .doc-icon {
+            width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center;
+            justify-content: center; color: white; font-size: 15px; flex-shrink: 0;
+            background: linear-gradient(135deg, #f56c6c, #e04040);
+            box-shadow: 0 4px 8px rgba(245,108,108,0.2);
+        }
+        .doc-info { flex: 1; min-width: 0; }
+        .doc-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .doc-meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+        .doc-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
+
+        .status-tag {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 600; flex-shrink: 0;
+        }
+        .status-tag.done { background: rgba(103,194,58,0.12); color: #529b2e; }
+        .status-tag.processing { background: rgba(230,162,60,0.12); color: #b88230; }
+        .status-tag.parsing { background: rgba(230,162,60,0.12); color: #b88230; }
+        .status-tag.pending { background: rgba(144,147,153,0.12); color: #6b6f76; }
+        .status-tag.parsed { background: rgba(103,194,58,0.12); color: #529b2e; }
+        .status-tag.failed { background: rgba(245,108,108,0.12); color: #c45656; }
+
+        .empty-state { text-align: center; padding: 60px 20px; color: var(--text-secondary); }
+        .empty-state .icon { font-size: 52px; opacity: 0.3; margin-bottom: 12px; }
+        .empty-state p { font-size: 14px; }
+        .empty-state .sub { font-size: 12px; color: #aaa; margin-top: 4px; }
+
+        .chat-container {
+            display: flex; flex-direction: column; height: 520px;
+            border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+            background: rgba(255,255,255,0.5);
+        }
+        .chat-toolbar {
+            display: flex; gap: 10px; align-items: center; padding: 12px 16px;
+            border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.6);
+        }
+        .chat-toolbar select {
+            padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+            font-size: 13px; flex: 1; background: white;
+        }
+        .chat-toolbar .paper-tip {
+            font-size: 12px; color: var(--text-secondary); margin-left: 4px;
+        }
+        .chat-messages {
+            flex: 1; overflow-y: auto; padding: 20px;
+            display: flex; flex-direction: column; gap: 14px;
+        }
+        .chat-msg {
+            display: flex; gap: 10px; max-width: 88%; animation: fadeIn 0.3s;
+        }
+        .chat-msg.user { align-self: flex-end; flex-direction: row-reverse; }
+        .chat-msg.assistant { align-self: flex-start; }
+        .chat-avatar {
+            width: 34px; height: 34px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;
+        }
+        .chat-msg.user .chat-avatar { background: var(--primary); color: white; }
+        .chat-msg.assistant .chat-avatar { background: #e8edf5; color: var(--primary); }
+        .chat-bubble {
+            padding: 12px 16px; border-radius: 14px; font-size: 14px; line-height: 1.7;
+        }
+        .chat-msg.user .chat-bubble { background: var(--primary); color: white; border-bottom-right-radius: 4px; }
+        .chat-msg.assistant .chat-bubble { background: white; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+        .chat-msg .intent-tag {
+            font-size: 11px; display: inline-block; padding: 1px 8px;
+            border-radius: 8px; background: rgba(64,158,255,0.08); color: var(--primary);
+            margin-bottom: 6px;
+        }
+        .chat-sources {
+            font-size: 11px; color: var(--text-secondary); margin-top: 8px; font-style: italic;
+            padding-top: 6px; border-top: 1px solid var(--border);
+        }
+        .chat-sources summary { cursor: pointer; font-weight: 500; }
+        .chat-sources .src-item { padding: 4px 0; }
+        .chat-input-area {
+            display: flex; gap: 10px; padding: 14px 16px;
+            border-top: 1px solid var(--border); background: rgba(255,255,255,0.6);
+        }
+        .chat-input-area input {
+            flex: 1; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border);
+            font-size: 14px; outline: none; transition: border 0.2s;
+        }
+        .chat-input-area input:focus { border-color: var(--primary); }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+        .report-paper-select {
+            margin-bottom: 20px; display: flex; gap: 10px; align-items: center;
+        }
+        .report-paper-select select {
+            padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+            font-size: 14px; flex: 1; background: white;
+        }
+        .report-content {
+            background: rgba(255,255,255,0.7); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 28px 32px; font-size: 14px; line-height: 1.8;
+            white-space: pre-wrap; font-family: 'Inter', 'Segoe UI', monospace;
+            max-height: 520px; overflow-y: auto;
+        }
+        /* ===== 研读报告 v3.0 可视化样式 ===== */
+        .report-header-card {
+            background: linear-gradient(135deg, rgba(64,158,255,0.06), rgba(64,158,255,0.02));
+            border: 1px solid rgba(64,158,255,0.18); border-radius: 16px;
+            padding: 24px 28px; margin-bottom: 24px;
+        }
+        .report-header-card .r-title {
+            font-size: 18px; font-weight: 700; line-height: 1.5; color: var(--text);
+            margin-bottom: 10px;
+        }
+        .report-header-card .r-authors {
+            font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .report-meta-badges {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;
+        }
+        .report-meta-badges .badge-item {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 600;
+            background: rgba(64,158,255,0.08); color: var(--primary);
+        }
+        .report-meta-badges .badge-item.info { background: rgba(103,194,58,0.08); color: #529b2e; }
+        .report-meta-badges .badge-item.warn { background: rgba(230,162,60,0.08); color: #b88230; }
+        .report-radar-section {
+            display: flex; gap: 24px; margin-bottom: 24px; flex-wrap: wrap;
+        }
+        .report-radar-wrap {
+            flex: 0 0 280px; background: white; border-radius: 16px;
+            border: 1px solid var(--border); padding: 16px;
+        }
+        .report-radar-wrap h4 {
+            font-size: 13px; font-weight: 700; text-align: center; margin-bottom: 4px;
+            color: var(--text-secondary);
+        }
+        .report-score-badge {
+            text-align: center; font-size: 36px; font-weight: 800; color: var(--primary);
+            line-height: 1;
+        }
+        .report-score-badge .level-tag {
+            display: inline-block; font-size: 14px; padding: 2px 10px; border-radius: 6px;
+            background: linear-gradient(135deg, var(--success), #529b2e); color: white;
+            margin-left: 6px; vertical-align: middle;
+        }
+        .report-profile-summary {
+            flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px;
+        }
+        .report-profile-summary .score-bar-item {
+            display: flex; align-items: center; gap: 10px; font-size: 12px;
+        }
+        .report-profile-summary .score-label {
+            width: 70px; text-align: right; font-weight: 600; color: var(--text-secondary);
+        }
+        .report-profile-summary .score-track {
+            flex: 1; height: 8px; background: #e8edf5; border-radius: 4px; overflow: hidden;
+        }
+        .report-profile-summary .score-fill {
+            height: 100%; border-radius: 4px; transition: width 0.6s ease;
+        }
+        .report-profile-summary .score-num {
+            width: 36px; font-weight: 700; font-size: 12px; color: var(--text);
+        }
+        .report-field-cards {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px;
+        }
+        @media (max-width: 640px) {
+            .report-field-cards { grid-template-columns: 1fr; }
+            .report-radar-section { flex-direction: column; }
+            .report-radar-wrap { flex: 0 0 auto; }
+        }
+        .report-field-card {
+            background: white; border: 1px solid var(--border); border-radius: 14px;
+            padding: 18px 20px; transition: all 0.2s;
+        }
+        .report-field-card:hover {
+            box-shadow: 0 4px 16px rgba(26,35,50,0.06); transform: translateY(-2px);
+            border-color: rgba(64,158,255,0.25);
+        }
+        .report-field-card .card-icon {
+            font-size: 22px; margin-bottom: 6px;
+        }
+        .report-field-card .card-label {
+            font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--text);
+        }
+        .report-field-card .card-desc {
+            font-size: 11px; color: var(--text-secondary); margin-bottom: 2px;
+        }
+        .report-field-card .card-content {
+            font-size: 13px; line-height: 1.7; color: var(--text);
+            margin-top: 6px;
+        }
+        .report-suggestions-card {
+            background: linear-gradient(135deg, rgba(230,162,60,0.06), rgba(230,162,60,0.02));
+            border: 1px solid rgba(230,162,60,0.2); border-radius: 16px;
+            padding: 22px 26px; margin-bottom: 24px;
+        }
+        .report-suggestions-card h4 {
+            font-size: 15px; font-weight: 700; margin-bottom: 14px;
+            display: flex; align-items: center; gap: 8px;
+            color: #b88230;
+        }
+        .report-suggestions-card .sug-item {
+            padding: 8px 0; font-size: 13px; line-height: 1.7;
+            border-bottom: 1px solid rgba(230,162,60,0.1);
+            display: flex; gap: 8px; align-items: flex-start;
+        }
+        .report-suggestions-card .sug-item:last-child { border-bottom: none; }
+        .report-suggestions-card .sug-dot {
+            width: 6px; height: 6px; border-radius: 50%; background: #e6a23c;
+            margin-top: 8px; flex-shrink: 0;
+        }
+        .report-index-section {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px;
+        }
+        @media (max-width: 640px) { .report-index-section { grid-template-columns: 1fr; } }
+        .report-index-card {
+            background: white; border: 1px solid var(--border); border-radius: 14px;
+            padding: 16px 18px; max-height: 240px; overflow-y: auto;
+        }
+        .report-index-card h5 {
+            font-size: 13px; font-weight: 700; margin-bottom: 10px;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .report-index-card .idx-item {
+            font-size: 12px; padding: 4px 0; color: var(--text-secondary);
+            border-bottom: 1px solid rgba(0,0,0,0.03);
+            display: flex; gap: 6px;
+        }
+        .report-index-card .idx-item .idx-page {
+            color: var(--primary); font-weight: 600; white-space: nowrap;
+        }
+        .report-abstract-box {
+            background: white; border: 1px solid var(--border); border-radius: 14px;
+            padding: 18px 22px; margin-bottom: 24px;
+        }
+        .report-abstract-box h5 {
+            font-size: 13px; font-weight: 700; margin-bottom: 8px;
+            display: flex; align-items: center; gap: 6px; color: var(--text-secondary);
+        }
+        .report-abstract-box .abs-text {
+            font-size: 13px; line-height: 1.8; color: var(--text);
+        }
+        /* ===== 文献对比 v3.0 表格样式 ===== */
+        .compare-table-wrap {
+            overflow-x: auto; margin-bottom: 20px;
+            border: 1px solid var(--border); border-radius: 14px;
+            background: white;
+        }
+        .compare-table {
+            width: 100%; border-collapse: collapse; font-size: 13px; min-width: 600px;
+        }
+        .compare-table thead th {
+            background: linear-gradient(135deg, rgba(64,158,255,0.08), rgba(64,158,255,0.03));
+            padding: 12px 16px; text-align: left; font-weight: 700; font-size: 12px;
+            color: var(--text); border-bottom: 2px solid var(--border);
+            white-space: nowrap;
+        }
+        .compare-table thead th:first-child {
+            width: 100px; color: var(--primary); font-size: 13px;
+        }
+        .compare-table tbody td {
+            padding: 10px 16px; border-bottom: 1px solid rgba(0,0,0,0.04);
+            vertical-align: top; line-height: 1.6;
+        }
+        .compare-table tbody tr:hover td {
+            background: rgba(64,158,255,0.02);
+        }
+        .compare-table .dim-label {
+            font-weight: 700; color: var(--text-secondary); white-space: nowrap;
+            font-size: 12px;
+        }
+        .compare-table .cell-empty {
+            color: #ccc; font-style: italic; font-size: 12px;
+        }
+        .common-keywords-bar {
+            display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px;
+            align-items: center;
+        }
+        .common-keywords-bar .kw-label {
+            font-size: 12px; font-weight: 700; color: var(--text-secondary);
+        }
+        .common-keywords-bar .kw-tag {
+            padding: 3px 12px; border-radius: 14px; font-size: 11px; font-weight: 600;
+            background: rgba(103,194,58,0.1); color: #529b2e;
+        }
+        .compare-ai-card {
+            background: rgba(64,158,255,0.04); padding: 18px 22px;
+            border-radius: 14px; font-size: 14px; line-height: 1.8;
+            border: 1px solid rgba(64,158,255,0.12);
+        }
+        .compare-ai-card h5 {
+            font-weight: 700; margin-bottom: 10px; color: var(--primary);
+            display: flex; align-items: center; gap: 6px;
+        }
+
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+            display: flex; align-items: center; justify-content: center; z-index: 100;
+            backdrop-filter: blur(4px);
+        }
+        .modal {
+            background: white; border-radius: 20px; padding: 32px; max-width: 640px;
+            width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+        }
+        .modal h3 { font-size: 20px; margin-bottom: 20px; }
+        .modal .field { margin-bottom: 14px; }
+        .modal .field label {
+            font-weight: 600; font-size: 12px; color: var(--text-secondary);
+            display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .modal .field .value {
+            font-size: 14px; padding: 10px 14px; background: #f8f9fa;
+            border-radius: 10px; line-height: 1.6;
+        }
+        .modal-close {
+            float: right; background: none; border: none; font-size: 26px;
+            cursor: pointer; color: var(--text-secondary); line-height: 1;
+        }
+        .modal-close:hover { color: var(--text); }
+
+        .spinner {
+            display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white; border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        .spinner.dark { border-color: rgba(0,0,0,0.12); border-top-color: var(--primary); }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            padding: 12px 24px; border-radius: 12px; font-size: 14px; font-weight: 500;
+            z-index: 200; animation: fadeIn 0.3s; box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+        }
+        .toast.success { background: var(--success); color: white; }
+        .toast.error { background: var(--danger); color: white; }
+
+        #app-loading { display: flex; align-items:center; justify-content:center; min-height:300px; color:var(--text-secondary); font-size:14px; }
+
+        @media (max-width: 640px) {
+            body { padding: 12px; }
+            .container { border-radius: 16px; }
+            .header { padding: 20px; flex-wrap: wrap; }
+            .header-text h1 { font-size: 18px; }
+            .tab-nav { padding: 0 12px; overflow-x: auto; gap: 0; }
+            .tab-btn { padding: 12px 14px; font-size: 13px; white-space: nowrap; }
+            .tab-content { padding: 20px 16px; }
+            .doc-item { flex-wrap: wrap; padding: 12px 14px; }
+            .doc-actions { width: 100%; justify-content: flex-end; }
+            .chat-container { height: 420px; }
+            .report-content { padding: 20px; }
+            .modal { padding: 24px; }
+        }
+
+        /* ===== 在线阅读器样式 ===== */
+        .reader-layout {
+            display: flex; gap: 0; height: calc(100vh - 260px); min-height: 600px;
+        }
+        .reader-sidebar {
+            width: 260px; flex-shrink: 0; overflow-y: auto;
+            background: rgba(248,250,252,0.7); border-right: 1px solid var(--border);
+            padding: 12px; display: flex; flex-direction: column; gap: 12px;
+        }
+        .reader-sidebar.right { border-right: none; border-left: 1px solid var(--border); }
+        .reader-center {
+            flex: 1; overflow: auto; background: #525659;
+            display: flex; align-items: flex-start; justify-content: center;
+            padding: 16px; position: relative;
+        }
+        .reader-toolbar {
+            display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+            background: rgba(255,255,255,0.6); border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+        .reader-toolbar select {
+            padding: 6px 12px; border-radius: 8px; border: 1px solid #dcdfe6;
+            font-size: 13px; max-width: 260px;
+        }
+        .reader-toolbar .page-nav {
+            display: flex; align-items: center; gap: 6px; font-size: 13px;
+        }
+        .reader-toolbar .page-nav input {
+            width: 48px; text-align: center; padding: 5px; border: 1px solid #dcdfe6;
+            border-radius: 6px; font-size: 13px;
+        }
+        .reader-toolbar .zoom-info { font-size: 12px; color: var(--text-secondary); min-width: 50px; }
+        .reader-progress-bar {
+            height: 4px; background: rgba(64,158,255,0.15); border-radius: 2px;
+            margin: 0 16px 4px; overflow: hidden;
+        }
+        .reader-progress-bar .fill {
+            height: 100%; background: linear-gradient(90deg, var(--primary), var(--success));
+            border-radius: 2px; transition: width 0.4s;
+        }
+        .reader-progress-text {
+            text-align: center; font-size: 11px; color: var(--text-secondary); padding-bottom: 4px;
+        }
+        #pdf-canvas {
+            box-shadow: 0 4px 24px rgba(0,0,0,0.3); max-width: 100%;
+        }
+        .sidebar-section { margin-bottom: 4px; }
+        .sidebar-section h4 {
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            color: var(--text-secondary); margin-bottom: 8px;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .sidebar-item {
+            padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+            transition: all 0.15s; display: flex; align-items: flex-start; gap: 8px;
+            border: 1px solid transparent; margin-bottom: 4px;
+        }
+        .sidebar-item:hover { background: rgba(64,158,255,0.06); border-color: rgba(64,158,255,0.15); }
+        .sidebar-item.active { background: rgba(64,158,255,0.1); border-color: var(--primary); }
+        .sidebar-item .item-icon { flex-shrink: 0; width: 24px; text-align: center; }
+        .sidebar-item .item-text { flex: 1; min-width: 0; line-height: 1.4; }
+        .sidebar-item .item-page { font-size: 10px; color: var(--primary); white-space: nowrap; }
+        .sidebar-item .item-del {
+            opacity: 0; transition: opacity 0.15s; color: var(--danger); cursor: pointer;
+            padding: 2px;
+        }
+        .sidebar-item:hover .item-del { opacity: 0.7; }
+        .sidebar-item .item-del:hover { opacity: 1; }
+        .annotation-highlight {
+            background: rgba(255,235,59,0.35); padding: 2px 4px; border-radius: 3px;
+            font-style: italic;
+        }
+        .note-card {
+            background: white; border: 1px solid var(--border); border-radius: 8px;
+            padding: 10px; margin-bottom: 8px; font-size: 12px;
+        }
+        .note-card .note-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 4px; color: var(--text-secondary); font-size: 11px;
+        }
+        .note-card .note-content { line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+        .note-card .note-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+        .note-tag {
+            font-size: 10px; padding: 2px 8px; border-radius: 10px;
+            background: rgba(64,158,255,0.1); color: var(--primary);
+        }
+        .sidebar-input-row {
+            display: flex; gap: 4px; margin-top: 4px;
+        }
+        .sidebar-input-row input, .sidebar-input-row textarea {
+            flex: 1; padding: 6px 8px; border: 1px solid #dcdfe6;
+            border-radius: 6px; font-size: 12px; resize: vertical;
+        }
+        .empty-mini {
+            text-align: center; padding: 20px 8px; color: #bbb; font-size: 12px;
+        }
+        .empty-mini .icon { font-size: 22px; margin-bottom: 4px; }
+        .reader-page-canvas { position: relative; display: inline-block; }
+    </style>
+</head>
+<body>
+<div id="app" class="container">
+    <div id="app-loading"><i class="fas fa-spinner fa-pulse"></i>&nbsp; 页面加载中...</div>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-icon"><i class="fas fa-flask"></i></div>
+        <div class="header-text">
+            <h1>科研文献智能解析与知识服务系统</h1>
+            <p><i class="far fa-file-pdf"></i> 上传 PDF 论文，自动解析、问答、生成研读报告</p>
+        </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tab-nav">
+        <button class="tab-btn" :class="{active: activeTab==='docs'}" @click="switchTab('docs')">
+            <i class="fas fa-book"></i> 文献管理 <span class="badge">{{ documents.length }}</span>
+        </button>
+        <button class="tab-btn" :class="{active: activeTab==='qa'}" @click="switchTab('qa')">
+            <i class="fas fa-comments"></i> 智能问答
+        </button>
+        <button class="tab-btn" :class="{active: activeTab==='report'}" @click="switchTab('report')">
+            <i class="fas fa-file-alt"></i> 研读报告
+        </button>
+        <button class="tab-btn" :class="{active: activeTab==='compare'}" @click="switchTab('compare')">
+            <i class="fas fa-balance-scale"></i> 文献对比
+        </button>
+        <button class="tab-btn" :class="{active: activeTab==='graph'}" @click="switchTab('graph')">
+            <i class="fas fa-project-diagram"></i> 知识图谱
+        </button>
+        <button class="tab-btn" :class="{active: activeTab==='reader'}" @click="switchTab('reader')">
+            <i class="fas fa-book-open"></i> 在线阅读
+        </button>
+    </div>
+
+    <!-- ============ Tab: 文献管理 ============ -->
+    <div class="tab-content" v-show="activeTab==='docs'">
+        <!-- 上传区域 -->
+        <div class="upload-zone" @click="$refs.fileInput.click()" @dragover.prevent @drop.prevent="handleDrop">
+            <div class="icon"><i class="fas fa-cloud-upload-alt"></i></div>
+            <h3>拖拽或点击上传论文 PDF</h3>
+            <p>支持 PDF 格式，自动解析并构建知识库</p>
+            <input type="file" ref="fileInput" accept=".pdf" @change="handleUpload" style="display:none">
+            <button class="btn btn-primary" style="margin-top:14px" @click.stop="$refs.fileInput.click()">
+                <i class="fas fa-upload"></i> 选择 PDF 文件
+            </button>
+            <div v-if="uploadMsg" class="msg" :class="uploadMsgType">
+                <span v-if="uploadMsgType==='info'"><span class="spinner dark"></span> </span>
+                <i v-else-if="uploadMsgType==='success'" class="fas fa-check-circle"></i>
+                <i v-else-if="uploadMsgType==='error'" class="fas fa-exclamation-circle"></i>
+                {{ uploadMsg }}
+            </div>
+        </div>
+
+        <!-- 文献列表标题 -->
+        <div class="section-bar">
+            <h2><i class="fas fa-folder-open" style="color:var(--primary)"></i> 文献列表</h2>
+            <div style="display:flex;gap:6px">
+                <button class="btn btn-outline btn-sm" @click="rebuildKB">
+                    <i class="fas fa-database"></i> 重建知识库
+                </button>
+                <button class="btn btn-outline btn-sm" @click="fetchDocuments">
+                    <i class="fas fa-sync-alt"></i> 刷新
+                </button>
+            </div>
+        </div>
+
+        <!-- 文献列表 -->
+        <ul class="doc-list" v-if="documents.length">
+            <li v-for="doc in documents" :key="doc.id" class="doc-item">
+                <div class="doc-left">
+                    <div class="doc-icon"><i class="fas fa-file-pdf"></i></div>
+                    <div class="doc-info">
+                        <div class="doc-title" :title="doc.title">
+                            <i v-if="doc.favorite" class="fas fa-star" style="color:#e6a23c;margin-right:6px"></i>{{ doc.title }}
+                        </div>
+
+                        <div class="doc-meta">
+                            {{ formatTime(doc.upload_time) }}
+                            <span v-if="doc.file_size"> | {{ formatSize(doc.file_size) }}</span>
+                            <span v-if="doc.total_pages"> | {{ doc.total_pages }} 页</span>
+                        </div>
+                    </div>
+                </div>
+                <span class="status-tag" :class="statusTagClass(doc.status)">
+                    <i :class="statusIcon(doc.status)"></i> {{ doc.status }}
+                </span>
+                <div class="doc-actions">
+                    <template v-if="doc.status==='待解析'">
+                        <button class="btn btn-primary btn-sm" @click="parsePaper(doc.id)">
+                            <i class="fas fa-play"></i> 解析
+                        </button>
+                    </template>
+                    <template v-if="doc.status==='已解析'">
+                        <button class="btn btn-outline btn-sm" @click="viewDetail(doc.id)">
+                            <i class="fas fa-eye"></i> 详情
+                        </button>
+                        <button class="btn btn-outline btn-sm" @click="goToQA(doc.id)">
+                            <i class="fas fa-question-circle"></i> 问答
+                        </button>
+                        <button class="btn btn-outline btn-sm" @click="goToReport(doc.id)">
+                            <i class="fas fa-file-alt"></i> 报告
+                        </button>
+                    </template>
+                    <template v-if="doc.status==='解析中'">
+                        <span class="status-tag processing"><span class="spinner dark"></span> 解析中...</span>
+                    </template>
+                    <button class="btn btn-sm" style="background:#f0f0f0;color:#999" @click="deletePaper(doc.id)" :title="'删除 '+doc.title">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            </li>
+        </ul>
+        <div class="empty-state" v-else>
+            <div class="icon"><i class="fas fa-inbox"></i></div>
+            <p>暂无文献，上传一篇 PDF 论文开始吧</p>
+        </div>
+    </div>
+
+    <!-- ============ Tab: 智能问答 ============ -->
+    <div class="tab-content" v-show="activeTab==='qa'">
+        <div class="chat-container">
+            <div class="chat-toolbar">
+                <select v-model="qaPaperFilter">
+                    <option value="">🌐 全部文献（通用问答）</option>
+                    <option v-for="doc in parsedDocs" :key="doc.id" :value="doc.id">
+                        📄 {{ doc.title }}
+                    </option>
+                </select>
+                <span v-if="qaPaperFilter" class="paper-tip">
+                    <i class="fas fa-filter"></i> 已筛选
+                </span>
+                <button class="btn btn-outline btn-sm" @click="clearChat" :title="'清空对话'">
+                    <i class="fas fa-trash"></i> 清空
+                </button>
+            </div>
+            <div class="chat-messages" ref="chatBox">
+                <div v-if="chatHistory.length===0" class="empty-state">
+                    <div class="icon"><i class="fas fa-robot"></i></div>
+                    <p>基于知识库的智能问答</p>
+                    <p class="sub">选择文献范围或直接输入问题开始提问</p>
+                    <div style="margin-top:12px;font-size:12px;color:#aaa;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+                        <span class="btn btn-outline btn-sm" @click="qaInput='这篇论文的核心创新是什么？'">💡 核心创新</span>
+                        <span class="btn btn-outline btn-sm" @click="qaInput='论文中使用了什么方法？'">🔬 研究方法</span>
+                        <span class="btn btn-outline btn-sm" @click="qaInput='请总结这篇论文的主要内容'">📋 内容总结</span>
+                    </div>
+                </div>
+                <div v-for="(msg,i) in chatHistory" :key="i" class="chat-msg" :class="msg.role">
+                    <div class="chat-avatar">
+                        <i :class="msg.role==='user' ? 'fas fa-user' : 'fas fa-robot'"></i>
+                    </div>
+                    <div class="chat-bubble">
+                        <div v-if="msg.intent" class="intent-tag">
+                            <i class="fas fa-tag"></i> {{ intentLabel(msg.intent) }}
+                        </div>
+                        <div style="white-space:pre-wrap">{{ msg.content }}</div>
+                        <details v-if="msg.sources && msg.sources.length" class="chat-sources">
+                            <summary>📚 共检索到 {{ msg.sources.length }} 个相关片段</summary>
+                            <div v-for="(src,si) in msg.sources" :key="si" class="src-item">
+                                <small>[{{ si+1 }}] 相关度: {{ (src.score*100).toFixed(0) }}%</small>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+                <div v-if="qaLoading" class="chat-msg assistant">
+                    <div class="chat-avatar"><i class="fas fa-robot"></i></div>
+                    <div class="chat-bubble">
+                        <span class="spinner dark"></span> 正在检索知识库并生成回答...
+                    </div>
+                </div>
+            </div>
+            <div class="chat-input-area">
+                <input
+                    v-model="qaInput"
+                    @keyup.enter="askQuestion"
+                    placeholder="输入问题，例如：这篇论文用了什么方法？"
+                    :disabled="qaLoading"
+                >
+                <button class="btn btn-primary" @click="askQuestion" :disabled="qaLoading || !qaInput.trim()">
+                    <i class="fas fa-paper-plane"></i> 发送
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ Tab: 研读报告 (v3.0 可视化) ============ -->
+    <div class="tab-content" v-show="activeTab==='report'">
+        <div class="report-paper-select">
+            <select v-model="reportPaperId" @change="loadReport">
+                <option value="">-- 选择已解析的论文 --</option>
+                <option v-for="doc in parsedDocs" :key="doc.id" :value="doc.id">
+                    📄 {{ doc.title }}
+                </option>
+            </select>
+            <div style="display:flex;gap:6px">
+                <button v-if="reportPaperId" class="btn btn-outline btn-sm" @click="exportReport('docx')">
+                    <i class="fas fa-file-word"></i> 导出 Word
+                </button>
+                <button v-if="reportPaperId" class="btn btn-outline btn-sm" @click="exportReport('md')">
+                    <i class="fab fa-markdown"></i> 导出 MD
+                </button>
+                <button v-if="reportPaperId" class="btn btn-outline btn-sm" @click="exportReport('txt')">
+                    <i class="fas fa-file-alt"></i> 导出 TXT
+                </button>
+            </div>
+        </div>
+
+        <div v-if="reportLoading" class="empty-state">
+            <div class="icon"><i class="fas fa-spinner fa-pulse"></i></div>
+            <p>正在加载报告...</p>
+        </div>
+
+        <!-- 结构化报告 v3.0 -->
+        <div v-else-if="reportData && reportData.basic_info">
+            <!-- 头部：标题+作者+元数据徽章 -->
+            <div class="report-header-card">
+                <div class="r-title">{{ reportData.basic_info.title }}</div>
+                <div class="r-authors">
+                    <i class="fas fa-user-edit" style="color:var(--primary)"></i>
+                    {{ reportData.basic_info.authors }}
+                </div>
+                <div class="report-meta-badges">
+                    <span class="badge-item" v-if="reportData.basic_info.year">
+                        <i class="far fa-calendar-alt"></i> {{ reportData.basic_info.year }}
+                    </span>
+                    <span class="badge-item" v-if="reportData.basic_info.journal">
+                        <i class="fas fa-book-open"></i> {{ reportData.basic_info.journal }}
+                    </span>
+                    <span class="badge-item info">
+                        <i class="fas fa-file-pdf"></i> {{ reportData.basic_info.total_pages }} 页
+                    </span>
+                    <span class="badge-item info">
+                        <i class="fas fa-list"></i> {{ reportData.basic_info.sections_count }} 章节
+                    </span>
+                    <span class="badge-item warn">
+                        <i class="fas fa-quote-right"></i> {{ reportData.basic_info.references_count }} 引用
+                    </span>
+                    <span class="badge-item" v-if="reportData.basic_info.figures_count">
+                        <i class="fas fa-chart-bar"></i> {{ reportData.basic_info.figures_count }} 图
+                    </span>
+                    <span class="badge-item" v-if="reportData.basic_info.tables_count">
+                        <i class="fas fa-table"></i> {{ reportData.basic_info.tables_count }} 表
+                    </span>
+                </div>
+                <div class="report-meta-badges" style="margin-top:6px" v-if="reportData.basic_info.keywords">
+                    <span class="badge-item" v-for="kw in (reportData.basic_info.keywords||'').split(/[,;，；、]/)" :key="kw" v-if="kw.trim()">
+                        🏷️ {{ kw.trim() }}
+                    </span>
+                </div>
+            </div>
+
+            <!-- 摘要 -->
+            <div class="report-abstract-box" v-if="reportData.basic_info.abstract">
+                <h5><i class="fas fa-paragraph"></i> 摘要</h5>
+                <div class="abs-text">{{ reportData.basic_info.abstract }}</div>
+            </div>
+
+            <!-- 论文画像：雷达图 + 评分条 -->
+            <div class="report-radar-section" v-if="reportData.profile">
+                <div class="report-radar-wrap">
+                    <h4>📊 论文画像评分</h4>
+                    <div class="report-score-badge">
+                        {{ reportData.profile.total_score }}
+                        <span class="level-tag">{{ reportData.profile.level }}</span>
+                    </div>
+                    <div id="report-radar-chart" style="width:100%;height:220px"></div>
+                </div>
+                <div class="report-profile-summary">
+                    <div class="score-bar-item" v-for="(val, key) in reportData.profile.radar_scores" :key="key">
+                        <span class="score-label">{{ key }}</span>
+                        <span class="score-track">
+                            <span class="score-fill" :style="{ width: val+'%', background: getScoreColor(val) }"></span>
+                        </span>
+                        <span class="score-num">{{ val }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 结构化字段卡片 -->
+            <div class="report-field-cards" v-if="reportData.structured_fields && reportData.structured_fields.length">
+                <div class="report-field-card" v-for="field in reportData.structured_fields" :key="field.key">
+                    <div class="card-icon">{{ field.icon }}</div>
+                    <div class="card-label">{{ field.label }}</div>
+                    <div class="card-desc">{{ field.description }}</div>
+                    <div class="card-content">{{ field.content }}</div>
+                </div>
+            </div>
+
+            <!-- AI 研究建议 -->
+            <div class="report-suggestions-card" v-if="reportData.suggestions && reportData.suggestions.length">
+                <h4><i class="fas fa-lightbulb"></i> AI 进一步研究建议</h4>
+                <div class="sug-item" v-for="(sug, idx) in reportData.suggestions" :key="idx">
+                    <span class="sug-dot"></span>
+                    <span>{{ sug }}</span>
+                </div>
+            </div>
+
+            <!-- 章节结构 & 图表索引 -->
+            <div class="report-index-section">
+                <div class="report-index-card" v-if="reportData.sections_summary && reportData.sections_summary.length">
+                    <h5><i class="fas fa-sitemap" style="color:var(--primary)"></i> 章节结构</h5>
+                    <div class="idx-item" v-for="sec in reportData.sections_summary" :key="sec.title">
+                        <span style="padding-left:8px">📑 {{ sec.title }}</span>
+                        <span class="idx-page" v-if="sec.page">p.{{ sec.page }}</span>
+                    </div>
+                </div>
+                <div class="report-index-card" v-if="reportData.figures_index && reportData.figures_index.length">
+                    <h5><i class="fas fa-images" style="color:var(--primary)"></i> 图表索引</h5>
+                    <div class="idx-item" v-for="fig in reportData.figures_index" :key="fig.fig_id||fig.caption">
+                        <span>📈 {{ fig.caption }}</span>
+                        <span class="idx-page" v-if="fig.page">p.{{ fig.page }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div style="text-align:center;color:var(--text-secondary);font-size:12px;padding-top:8px;border-top:1px solid var(--border)">
+                <i class="far fa-clock"></i> 报告生成时间：{{ reportData.generated_at || '自动生成' }}
+            </div>
+        </div>
+
+        <!-- 旧版纯文本报告兼容 -->
+        <div class="report-content" v-else-if="reportText">
+            {{ reportText }}
+        </div>
+
+        <div class="empty-state" v-else>
+            <div class="icon"><i class="fas fa-file-alt"></i></div>
+            <p>选择一篇已解析的论文查看研读报告</p>
+            <p class="sub">报告包含研究背景、方法、实验、创新点等结构化内容</p>
+        </div>
+    </div>
+
+    <!-- ============ Tab: 文献对比 (v3.0 可视化表格) ============ -->
+    <div class="tab-content" v-show="activeTab==='compare'">
+        <div class="section-bar">
+            <h2><i class="fas fa-balance-scale" style="color:var(--primary)"></i> 文献对比</h2>
+            <button class="btn btn-primary btn-sm" @click="runCompare" :disabled="comparePaperIds.length < 2 || compareLoading">
+                <i class="fas fa-play"></i> 开始对比
+            </button>
+        </div>
+        <div class="empty-state" v-if="parsedDocs.length < 2">
+            <div class="icon"><i class="fas fa-info-circle"></i></div>
+            <p>至少需要两篇已解析论文才能进行对比</p>
+        </div>
+        <div v-else>
+            <p style="margin-bottom:12px;color:var(--text-secondary)">选择 2-3 篇论文进行深度对比分析。</p>
+            <div class="doc-list" style="margin-bottom:16px;">
+                <label v-for="doc in parsedDocs" :key="doc.id" class="doc-item" style="cursor:pointer">
+                    <div class="doc-left">
+                        <input type="checkbox" :checked="comparePaperIds.includes(doc.id)" @change="toggleComparePaper(doc.id)">
+                        <div class="doc-info">
+                            <div class="doc-title">{{ doc.title }}</div>
+                            <div class="doc-meta">{{ doc.original_filename || doc.filename }}</div>
+                        </div>
+                    </div>
+                </label>
+            </div>
+
+            <div v-if="compareLoading" class="empty-state">
+                <div class="icon"><i class="fas fa-spinner fa-pulse"></i></div>
+                <p>正在生成对比结果...</p>
+            </div>
+
+            <div v-else-if="compareResult">
+                <!-- AI 综合分析 -->
+                <div class="compare-ai-card" v-if="compareResult.ai_analysis">
+                    <h5><i class="fas fa-robot"></i> AI 深度对比分析</h5>
+                    <div style="white-space:pre-wrap">{{ compareResult.ai_analysis }}</div>
+                </div>
+
+                <!-- 共同关键词 -->
+                <div class="common-keywords-bar" v-if="compareResult.common_keywords && compareResult.common_keywords.length">
+                    <span class="kw-label"><i class="fas fa-tags"></i> 共同关键词：</span>
+                    <span class="kw-tag" v-for="kw in compareResult.common_keywords" :key="kw">{{ kw }}</span>
+                </div>
+
+                <!-- 对比表格 -->
+                <div class="compare-table-wrap" v-if="compareResult.comparison_table && compareResult.comparison_table.length >= 2">
+                    <table class="compare-table">
+                        <thead>
+                            <tr>
+                                <th>维度</th>
+                                <th v-for="(paper, pi) in compareResult.comparison_table" :key="pi">
+                                    📄 {{ paper.title.length > 30 ? paper.title.slice(0,30)+'...' : paper.title }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="dim in compareResult.dimension_keys" :key="dim.key">
+                                <td class="dim-label">{{ dim.icon }} {{ dim.label }}</td>
+                                <td v-for="(paper, pi) in compareResult.comparison_table" :key="pi">
+                                    <template v-if="paper[dim.key]">
+                                        {{ paper[dim.key].length > 200 ? paper[dim.key].slice(0,200)+'...' : paper[dim.key] }}
+                                    </template>
+                                    <span class="cell-empty" v-else>— 未提及 —</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ Tab: 知识图谱 ============ -->
+    <div class="tab-content" v-show="activeTab==='graph'">
+        <div class="section-bar">
+            <h2><i class="fas fa-project-diagram" style="color:var(--primary)"></i> 学术知识图谱</h2>
+            <div style="display:flex;gap:6px">
+                <button class="btn btn-outline btn-sm" @click="loadGraph">
+                    <i class="fas fa-sync-alt"></i> 刷新
+                </button>
+                <button class="btn btn-outline btn-sm" @click="rebuildGraph">
+                    <i class="fas fa-database"></i> 重建图谱
+                </button>
+            </div>
+        </div>
+        <div v-if="graphLoading" class="empty-state">
+            <div class="icon"><i class="fas fa-spinner fa-pulse"></i></div>
+            <p>正在加载知识图谱...</p>
+        </div>
+        <div v-else-if="graphData && graphData.nodes && graphData.nodes.length" style="display:flex;flex-direction:column;gap:16px">
+            <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary)">
+                <span><i class="fas fa-circle" style="color:#5470c6"></i> 论文</span>
+                <span><i class="fas fa-circle" style="color:#91cc75"></i> 方法</span>
+                <span><i class="fas fa-circle" style="color:#fac858"></i> 数据集</span>
+                <span><i class="fas fa-circle" style="color:#ee6666"></i> 指标</span>
+                <span><i class="fas fa-circle" style="color:#73c0de"></i> 领域</span>
+                <span>| 节点: {{ graphData.stats.total_nodes }} | 边: {{ graphData.stats.total_edges }}</span>
+            </div>
+            <div id="graph-chart" style="width:100%;height:500px;border:1px solid var(--border);border-radius:var(--radius);background:white"></div>
+        </div>
+        <div class="empty-state" v-else>
+            <div class="icon"><i class="fas fa-project-diagram"></i></div>
+            <p>暂无知识图谱数据</p>
+            <p class="sub">上传并解析论文后，系统会自动抽取实体与关系构建图谱</p>
+        </div>
+    </div>
+
+    <!-- ============ Tab: 在线阅读器 ============ -->
+    <div class="tab-content" v-show="activeTab==='reader'" style="padding:0">
+        <!-- 工具栏 -->
+        <div class="reader-toolbar">
+            <select v-model="readerPaperId" @change="openReader">
+                <option value="">-- 选择已解析的论文 --</option>
+                <option v-for="doc in parsedDocs" :key="doc.id" :value="doc.id">
+                    📄 {{ doc.title }}
+                </option>
+            </select>
+            <template v-if="readerPaperId && readerLoaded">
+                <div class="page-nav">
+                    <button class="btn btn-outline btn-sm" @click="readerPrevPage" :disabled="readerPage <= 1">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <input type="number" v-model.number="readerPage" @keyup.enter="readerGoToPage" @change="readerGoToPage" :min="1" :max="readerTotalPages">
+                    <span style="font-size:12px;color:var(--text-secondary)">/ {{ readerTotalPages }}</span>
+                    <button class="btn btn-outline btn-sm" @click="readerNextPage" :disabled="readerPage >= readerTotalPages">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+                <div class="zoom-info">
+                    <button class="btn btn-outline btn-sm" @click="readerZoomOut" title="缩小"><i class="fas fa-search-minus"></i></button>
+                    <span style="margin:0 4px">{{ Math.round(readerZoom * 100) }}%</span>
+                    <button class="btn btn-outline btn-sm" @click="readerZoomIn" title="放大"><i class="fas fa-search-plus"></i></button>
+                </div>
+                <button class="btn btn-outline btn-sm" @click="readerAddBookmark" title="添加书签">
+                    <i class="fas fa-bookmark"></i> 书签
+                </button>
+                <button class="btn btn-outline btn-sm" @click="readerAddAnnotation" title="添加批注">
+                    <i class="fas fa-highlighter"></i> 批注
+                </button>
+                <span v-if="readerProgress.percentage > 0" style="font-size:12px;color:var(--primary);font-weight:600;margin-left:auto">
+                    📖 {{ readerProgress.percentage }}%
+                </span>
+            </template>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="reader-progress-bar" v-if="readerPaperId">
+            <div class="fill" :style="{width: readerProgress.percentage + '%'}"></div>
+        </div>
+        <div class="reader-progress-text" v-if="readerPaperId && readerProgress.last_read_at">
+            上次阅读: {{ formatTime(readerProgress.last_read_at) }}
+            <span v-if="readerProgress.completed" style="color:var(--success);font-weight:600"> ✅ 已读完</span>
+        </div>
+
+        <!-- 三栏布局 -->
+        <div class="reader-layout" v-if="readerPaperId && readerLoaded">
+            <!-- 左侧栏: 图表 & 引用 -->
+            <div class="reader-sidebar">
+                <div class="sidebar-section">
+                    <h4><i class="fas fa-chart-bar" style="color:#409eff"></i> 图表索引</h4>
+                    <div v-if="readerFigures.length === 0" class="empty-mini">
+                        <div class="icon"><i class="fas fa-image"></i></div>
+                        <p>暂无图表数据</p>
+                    </div>
+                    <div v-for="(fig, i) in readerFigures" :key="'fig'+i" class="sidebar-item" @click="readerGoToPage(fig.estimated_page || 1)" :class="{active: readerPage === (fig.estimated_page || 1)}">
+                        <span class="item-icon">{{ fig.type === 'table' ? '📊' : '📈' }}</span>
+                        <span class="item-text">{{ fig.number }} {{ fig.caption ? fig.caption.substring(0, 60) : '' }}</span>
+                        <span class="item-page">p.{{ fig.estimated_page || '?' }}</span>
+                    </div>
+                </div>
+                <div class="sidebar-section">
+                    <h4><i class="fas fa-quote-right" style="color:#e6a23c"></i> 引用定位</h4>
+                    <div v-if="readerCitations.length === 0" class="empty-mini">
+                        <div class="icon"><i class="fas fa-quote-right"></i></div>
+                        <p>暂无引用数据</p>
+                    </div>
+                    <div v-for="(cit, i) in readerCitations.slice(0, 15)" :key="'cit'+i" class="sidebar-item" @click="readerGoToPage(cit.estimated_page || 1)">
+                        <span class="item-icon">📌</span>
+                        <span class="item-text">{{ cit.text.substring(0, 80) }}</span>
+                        <span class="item-page">p.{{ cit.estimated_page || '?' }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 中间: PDF画布 -->
+            <div class="reader-center" ref="readerCenter">
+                <div class="reader-page-canvas">
+                    <canvas id="pdf-canvas"></canvas>
+                </div>
+            </div>
+
+            <!-- 右侧栏: 批注/书签/笔记 -->
+            <div class="reader-sidebar right">
+                <div style="display:flex;gap:4px;margin-bottom:8px">
+                    <button class="btn btn-sm" :class="readerSideTab==='annotations' ? 'btn-primary' : 'btn-outline'" @click="readerSideTab='annotations'" style="flex:1;font-size:11px">
+                        <i class="fas fa-highlighter"></i> 批注
+                    </button>
+                    <button class="btn btn-sm" :class="readerSideTab==='bookmarks' ? 'btn-primary' : 'btn-outline'" @click="readerSideTab='bookmarks'" style="flex:1;font-size:11px">
+                        <i class="fas fa-bookmark"></i> 书签
+                    </button>
+                    <button class="btn btn-sm" :class="readerSideTab==='notes' ? 'btn-primary' : 'btn-outline'" @click="readerSideTab='notes'" style="flex:1;font-size:11px">
+                        <i class="fas fa-sticky-note"></i> 笔记
+                    </button>
+                </div>
+
+                <!-- 批注列表 -->
+                <div v-show="readerSideTab==='annotations'" style="flex:1;overflow-y:auto">
+                    <div v-if="readerAnnotations.length === 0" class="empty-mini">
+                        <div class="icon"><i class="fas fa-highlighter"></i></div>
+                        <p>点击"批注"按钮添加</p>
+                    </div>
+                    <div v-for="ann in readerAnnotations" :key="ann.id" class="sidebar-item">
+                        <span class="item-icon" :style="{color: ann.color || '#ffeb3b'}">🖍</span>
+                        <span class="item-text">
+                            <div style="font-size:10px;color:var(--primary);margin-bottom:2px">第{{ ann.page_num }}页</div>
+                            <div v-if="ann.highlight" class="annotation-highlight">{{ ann.highlight.substring(0, 50) }}</div>
+                            <div v-if="ann.text" style="color:var(--text-secondary);margin-top:2px">{{ ann.text }}</div>
+                            <div v-if="ann.note" style="color:var(--success);font-size:11px;margin-top:2px">💬 {{ ann.note }}</div>
+                        </span>
+                        <span class="item-del" @click.stop="readerDeleteAnnotation(ann.id)"><i class="fas fa-times"></i></span>
+                    </div>
+                    <!-- 快速添加批注 -->
+                    <div v-if="readerAnnotationMode" class="note-card" style="margin-top:8px">
+                        <div style="font-weight:600;margin-bottom:6px;font-size:12px">✍️ 添加批注 - 第{{ readerPage }}页</div>
+                        <div class="sidebar-input-row" style="flex-direction:column;gap:6px">
+                            <input v-model="readerNewAnnotation.highlight" placeholder="高亮文本（可选）">
+                            <input v-model="readerNewAnnotation.text" placeholder="批注内容">
+                            <textarea v-model="readerNewAnnotation.note" placeholder="备注（可选）" rows="2"></textarea>
+                            <div style="display:flex;gap:4px">
+                                <button class="btn btn-primary btn-sm" style="flex:1" @click="readerSaveAnnotation">保存</button>
+                                <button class="btn btn-outline btn-sm" @click="readerAnnotationMode=false">取消</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 书签列表 -->
+                <div v-show="readerSideTab==='bookmarks'" style="flex:1;overflow-y:auto">
+                    <div v-if="readerBookmarks.length === 0" class="empty-mini">
+                        <div class="icon"><i class="fas fa-bookmark"></i></div>
+                        <p>点击"书签"按钮添加</p>
+                    </div>
+                    <div v-for="bm in readerBookmarks" :key="bm.id" class="sidebar-item" @click="readerGoToPage(bm.page_num)">
+                        <span class="item-icon">🔖</span>
+                        <span class="item-text">
+                            <div style="font-weight:600">{{ bm.title }}</div>
+                            <div v-if="bm.note" style="color:var(--text-secondary);font-size:11px">{{ bm.note }}</div>
+                            <div style="font-size:10px;color:#aaa">{{ formatTime(bm.created_at) }}</div>
+                        </span>
+                        <span class="item-del" @click.stop="readerDeleteBookmark(bm.id)"><i class="fas fa-times"></i></span>
+                    </div>
+                    <!-- 快速添加书签 -->
+                    <div v-if="readerBookmarkMode" class="note-card" style="margin-top:8px">
+                        <div style="font-weight:600;margin-bottom:6px;font-size:12px">🔖 添加书签 - 第{{ readerPage }}页</div>
+                        <div class="sidebar-input-row" style="flex-direction:column;gap:6px">
+                            <input v-model="readerNewBookmark.title" placeholder="书签标题">
+                            <textarea v-model="readerNewBookmark.note" placeholder="备注（可选）" rows="2"></textarea>
+                            <div style="display:flex;gap:4px">
+                                <button class="btn btn-primary btn-sm" style="flex:1" @click="readerSaveBookmark">保存</button>
+                                <button class="btn btn-outline btn-sm" @click="readerBookmarkMode=false">取消</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 学习笔记列表 -->
+                <div v-show="readerSideTab==='notes'" style="flex:1;overflow-y:auto">
+                    <div v-if="readerNotes.length === 0" class="empty-mini">
+                        <div class="icon"><i class="fas fa-sticky-note"></i></div>
+                        <p>记录学习笔记</p>
+                    </div>
+                    <div v-for="note in readerNotes" :key="note.id" class="note-card">
+                        <div class="note-header">
+                            <span @click="readerGoToPage(note.page_num)" style="cursor:pointer;color:var(--primary)">
+                                📄 第{{ note.page_num }}页
+                            </span>
+                            <div style="display:flex;gap:4px">
+                                <span style="cursor:pointer" @click="readerEditNote(note)" title="编辑"><i class="fas fa-edit"></i></span>
+                                <span style="cursor:pointer;color:var(--danger)" @click="readerDeleteNote(note.id)" title="删除"><i class="fas fa-trash-alt"></i></span>
+                            </div>
+                        </div>
+                        <div class="note-content">{{ note.content }}</div>
+                        <div class="note-tags" v-if="note.tags && note.tags.length">
+                            <span v-for="tag in note.tags" :key="tag" class="note-tag">{{ tag }}</span>
+                        </div>
+                        <div style="font-size:10px;color:#aaa;margin-top:4px">{{ formatTime(note.updated_at || note.created_at) }}</div>
+                    </div>
+                    <!-- 添加/编辑笔记 -->
+                    <div class="note-card" style="margin-top:8px;border-color:var(--primary)">
+                        <div style="font-weight:600;margin-bottom:6px;font-size:12px">
+                            {{ readerEditingNoteId ? '✏️ 编辑笔记' : '📝 新笔记' }} - 第{{ readerNotePage }}页
+                        </div>
+                        <div class="sidebar-input-row" style="flex-direction:column;gap:6px">
+                            <textarea v-model="readerNoteContent" placeholder="记录你的学习心得..." rows="4"></textarea>
+                            <input v-model="readerNoteTags" placeholder="标签（逗号分隔）">
+                            <div style="display:flex;gap:4px">
+                                <button class="btn btn-primary btn-sm" style="flex:1" @click="readerSaveNote">保存</button>
+                                <button class="btn btn-outline btn-sm" @click="readerCancelEditNote">取消</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 未选择论文时的空状态 -->
+        <div v-if="!readerPaperId || !readerLoaded" class="empty-state" style="padding:60px 20px">
+            <div class="icon"><i class="fas fa-book-open"></i></div>
+            <p>{{ readerLoadingMsg }}</p>
+            <p class="sub">选择一篇已解析的论文开始在线阅读，支持批注、书签、笔记、图表导航</p>
+        </div>
+    </div>
+
+    <!-- ============ 论文详情弹窗 ============ -->
+    <div class="modal-overlay" v-if="showModal" @click.self="showModal=false">
+        <div class="modal">
+            <button class="modal-close" @click="showModal=false">&times;</button>
+            <h3><i class="fas fa-file-pdf" style="color:var(--danger);margin-right:8px"></i>{{ detailData.title }}</h3>
+
+            <div class="field"><label>状态</label><div class="value">{{ detailData.status }}</div></div>
+            <div class="field"><label>文件名</label><div class="value">{{ detailData.original_filename || detailData.filename }}</div></div>
+            <div class="field"><label>页数</label><div class="value">{{ detailData.total_pages || '未知' }}</div></div>
+            <div class="field"><label>上传时间</label><div class="value">{{ formatTime(detailData.upload_time) }}</div></div>
+            <div class="field"><label>文件大小</label><div class="value">{{ formatSize(detailData.file_size) }}</div></div>
+            <div class="field" v-if="detailData.metadata">
+                <label>论文元数据</label>
+                <div class="value">
+                    <div v-if="detailData.metadata.title"><b>标题：</b>{{ detailData.metadata.title }}</div>
+                    <div v-if="detailData.metadata.authors"><b>作者：</b>{{ detailData.metadata.authors }}</div>
+                    <div v-if="detailData.metadata.keywords"><b>关键词：</b>{{ detailData.metadata.keywords }}</div>
+                    <div v-if="detailData.metadata.abstract"><b>摘要：</b><br>{{ detailData.metadata.abstract }}</div>
+                </div>
+            </div>
+                <div class="field">
+                    <label>收藏</label>
+                    <div class="value">
+                        <button class="btn btn-outline btn-sm" @click="toggleFavorite(detailData.id, !detailData.favorite)">
+                            <i :class="detailData.favorite ? 'fas fa-star' : 'far fa-star'"></i>
+                            {{ detailData.favorite ? '取消收藏' : '收藏论文' }}
+                        </button>
+                    </div>
+                </div>
+                <div class="field">
+                    <label>笔记</label>
+                    <div class="value">
+                        <textarea
+                            v-model="detailNoteInput"
+                            placeholder="为这篇论文添加阅读笔记"
+                            style="width:100%;min-height:96px;padding:10px 12px;border:1px solid #dcdfe6;border-radius:10px;resize:vertical;"
+                        ></textarea>
+                        <button class="btn btn-outline btn-sm" style="margin-top:8px" @click="saveNote(detailData.id)">
+                            <i class="fas fa-save"></i> 保存笔记
+                        </button>
+                    </div>
+                </div>
+
+            <div style="display:flex;gap:8px;margin-top:20px">
+                <button v-if="detailData.status==='已解析'" class="btn btn-primary" @click="showModal=false;goToQA(detailData.id)">
+                    <i class="fas fa-question-circle"></i> 开始问答
+                </button>
+                <button v-if="detailData.status==='已解析'" class="btn btn-outline" @click="showModal=false;goToReport(detailData.id)">
+                    <i class="fas fa-file-alt"></i> 查看报告
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div v-if="toast.visible" class="toast" :class="toast.type">
+        <i :class="toast.type==='success' ? 'fas fa-check-circle' : 'fas fa-exclamation-circle'"></i>
+        {{ toast.message }}
+    </div>
+</div>
+
+<!-- 兜底：Vue加载失败时显示 -->
+<div id="vue-fallback" style="display:none;text-align:center;padding:80px 20px;color:#666;">
+    <i class="fas fa-exclamation-triangle" style="font-size:48px;color:#e6a23c;"></i>
+    <p style="margin-top:16px;font-size:16px;font-weight:600;">CDN 资源加载失败</p>
+    <p style="font-size:13px;color:#999;">请检查网络连接后刷新页面（Ctrl+Shift+R）</p>
+</div>
+<script>
+(function() {
+    var loadingEl = document.getElementById('app-loading');
+    var fallbackEl = document.getElementById('vue-fallback');
+    
+    function initApp() {
+        if (typeof Vue === 'undefined' || typeof axios === 'undefined') {
+            if (loadingEl) loadingEl.style.display = 'none';
+            if (fallbackEl) fallbackEl.style.display = 'block';
+            return;
+        }
+        if (loadingEl) loadingEl.style.display = 'none';
+        if (fallbackEl) fallbackEl.style.display = 'none';
+        
+        const { createApp, ref, onMounted, onUnmounted, nextTick, computed, reactive } = Vue;
+const API = 'http://localhost:8000';
+
+createApp({
+    setup() {
+        // ------ 状态 ------
+        const activeTab = ref('docs');
+        const documents = ref([]);
+        const uploadMsg = ref('');
+        const uploadMsgType = ref('');
+        const fileInput = ref(null);
+
+        // QA
+        const qaInput = ref('');
+        const qaLoading = ref(false);
+        const qaPaperFilter = ref('');
+        const chatHistory = ref([]);
+        const chatBox = ref(null);
+
+        // Report
+        const reportPaperId = ref('');
+        const reportText = ref('');  // 旧版纯文本兼容
+        const reportData = ref(null);  // v3.0 结构化报告
+        const reportLoading = ref(false);
+        const reportFigures = ref([]);
+
+        // Compare
+        const comparePaperIds = ref([]);
+        const compareResult = ref(null);
+        const compareLoading = ref(false);
+
+        // Knowledge Graph
+        const graphData = ref(null);
+        const graphLoading = ref(false);
+        let graphChart = null;
+
+        // Detail Modal
+        const showModal = ref(false);
+        const detailData = ref({});
+        const detailNoteInput = ref('');
+        const detailTagsInput = ref('');
+
+        // Toast
+        const toast = reactive({ visible: false, message: '', type: 'success' });
+        let toastTimer = null;
+
+        const showToast = (msg, type='success') => {
+            toast.message = msg;
+            toast.type = type;
+            toast.visible = true;
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toast.visible = false; }, 3000);
+        };
+
+        // ------ Computed ------
+        const parsedDocs = computed(() =>
+            documents.value.filter(d => d.status === '已解析')
+        );
+
+        const toggleComparePaper = (paperId) => {
+            const idx = comparePaperIds.value.indexOf(paperId);
+            if (idx >= 0) {
+                comparePaperIds.value.splice(idx, 1);
+            } else if (comparePaperIds.value.length < 3) {
+                comparePaperIds.value.push(paperId);
+            }
+        };
+
+        // ------ 文献管理 ------
+        const fetchDocuments = async () => {
+            try {
+                const res = await axios.get(`${API}/documents`);
+                documents.value = res.data;
+            } catch(e) {
+                console.error('获取文献列表失败:', e);
+            }
+        };
+
+        const handleUpload = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            await uploadFile(file);
+            e.target.value = '';
+        };
+
+        const handleDrop = async (e) => {
+            const file = e.dataTransfer.files[0];
+            if (!file) return;
+            await uploadFile(file);
+        };
+
+        const uploadFile = async (file) => {
+            if (!file.name.endsWith('.pdf')) {
+                uploadMsg.value = '仅支持 PDF 格式！';
+                uploadMsgType.value = 'error';
+                return;
+            }
+            const fd = new FormData();
+            fd.append('file', file);
+            uploadMsg.value = '正在上传...';
+            uploadMsgType.value = 'info';
+            try {
+                const res = await axios.post(`${API}/upload`, fd);
+                uploadMsg.value = `✅ 上传成功: ${res.data.filename}`;
+                uploadMsgType.value = 'success';
+                await fetchDocuments();
+                showToast(`"${file.name}" 上传成功！`, 'success');
+            } catch(e) {
+                const detail = e.response?.data?.detail || '';
+                uploadMsg.value = '上传失败: ' + (detail || '请检查后端是否启动');
+                uploadMsgType.value = 'error';
+                showToast('上传失败', 'error');
+            }
+        };
+
+        const parsePaper = async (paperId) => {
+            showToast('正在解析...', 'info');
+            try {
+                await axios.post(`${API}/parse/${paperId}`);
+                showToast('解析完成！', 'success');
+                await fetchDocuments();
+            } catch(e) {
+                const detail = e.response?.data?.detail || '';
+                showToast('解析失败: ' + detail, 'error');
+            }
+        };
+
+        const deletePaper = async (paperId) => {
+            if (!confirm('确定要删除这篇论文吗？此操作不可恢复！')) return;
+            try {
+                await axios.delete(`${API}/documents/${paperId}`);
+                showToast('删除成功', 'success');
+                await fetchDocuments();
+                if (qaPaperFilter.value === paperId) qaPaperFilter.value = '';
+                if (reportPaperId.value === paperId) { reportPaperId.value = ''; reportText.value = ''; reportData.value = null; }
+            } catch(e) {
+                showToast('删除失败', 'error');
+            }
+        };
+
+        // ------ 智能问答 ------
+        const askQuestion = async () => {
+            if (!qaInput.value.trim() || qaLoading.value) return;
+            const question = qaInput.value.trim();
+            qaInput.value = '';
+            chatHistory.value.push({ role: 'user', content: question });
+            qaLoading.value = true;
+            try {
+                const payload = { question };
+                if (qaPaperFilter.value) payload.paper_id = qaPaperFilter.value;
+                const res = await axios.post(`${API}/ask`, payload);
+                const data = res.data;
+                chatHistory.value.push({
+                    role: 'assistant',
+                    content: data.answer || '无法生成回答',
+                    intent: data.intent,
+                    sources: data.sources || [],
+                });
+            } catch(e) {
+                chatHistory.value.push({ role: 'assistant', content: '❌ 问答请求失败，请确认后端已启动。' });
+            }
+            qaLoading.value = false;
+            await nextTick();
+            if (chatBox.value) chatBox.value.scrollTop = chatBox.value.scrollHeight;
+        };
+
+        const clearChat = async () => {
+            chatHistory.value = [];
+            try { await axios.post(`${API}/chat/clear`); } catch(e) {}
+            showToast('对话已清空');
+        };
+
+        const intentLabel = (intent) => {
+            const map = {
+                definition: '定义解释', method: '方法流程', reason: '原因分析',
+                comparison: '对比分析', summary: '总结概括', general: '通用问答'
+            };
+            return map[intent] || intent;
+        };
+
+        // ------ 研读报告 ------
+        const loadReport = async () => {
+            if (!reportPaperId.value) return;
+            reportLoading.value = true;
+            reportText.value = '';
+            reportData.value = null;
+            reportFigures.value = [];
+            try {
+                const res = await axios.get(`${API}/report/${reportPaperId.value}`);
+                const rpt = res.data.report;
+                if (rpt && typeof rpt === 'object' && rpt.basic_info) {
+                    // v3.0 结构化报告
+                    reportData.value = rpt;
+                    await nextTick();
+                    renderReportRadar();
+                } else if (typeof rpt === 'string') {
+                    // 旧版纯文本兼容
+                    reportText.value = rpt || '暂无报告';
+                } else {
+                    reportText.value = '暂无报告内容';
+                }
+                // 图表索引作为后备
+                try {
+                    const figRes = await axios.get(`${API}/figures/${reportPaperId.value}`);
+                    reportFigures.value = figRes.data.figures || [];
+                } catch(e) {}
+            } catch(e) {
+                reportText.value = '❌ 加载报告失败: ' + (e.response?.data?.detail || '未知错误');
+            }
+            reportLoading.value = false;
+        };
+
+        const exportReport = async (format) => {
+            if (!reportPaperId.value) return;
+            try {
+                const url = `${API}/report/${reportPaperId.value}/export?format=${format}`;
+                window.open(url, '_blank');
+                showToast(`正在导出 ${format.toUpperCase()} 格式报告`);
+            } catch(e) {
+                showToast('导出失败', 'error');
+            }
+        };
+
+        // 渲染报告雷达图
+        let reportRadarChart = null;
+        const renderReportRadar = () => {
+            if (!reportData.value || !reportData.value.profile) return;
+            const dom = document.getElementById('report-radar-chart');
+            if (!dom || !window.echarts) return;
+            if (reportRadarChart) reportRadarChart.dispose();
+            reportRadarChart = window.echarts.init(dom);
+
+            const scores = reportData.value.profile.radar_scores;
+            const indicators = Object.keys(scores).map(k => ({
+                name: k, max: 100
+            }));
+            const values = Object.values(scores);
+
+            reportRadarChart.setOption({
+                radar: {
+                    center: ['50%', '52%'],
+                    radius: '70%',
+                    indicator: indicators,
+                    axisName: { fontSize: 10, color: '#6b7a8f' }
+                },
+                series: [{
+                    type: 'radar',
+                    data: [{ value: values, name: '论文画像', areaStyle: { color: 'rgba(64,158,255,0.2)' } }],
+                    symbol: 'circle', symbolSize: 5,
+                    lineStyle: { color: '#409EFF', width: 2 },
+                    itemStyle: { color: '#409EFF' },
+                }]
+            });
+        };
+
+        const getScoreColor = (val) => {
+            if (val >= 70) return 'linear-gradient(90deg, #67c23a, #529b2e)';
+            if (val >= 40) return 'linear-gradient(90deg, #e6a23c, #c08a2e)';
+            return 'linear-gradient(90deg, #f56c6c, #d44a4a)';
+        };
+
+        const runCompare = async () => {
+            if (comparePaperIds.value.length < 2) {
+                showToast('请至少选择两篇论文进行对比', 'error');
+                return;
+            }
+            compareLoading.value = true;
+            compareResult.value = null;
+            try {
+                const res = await axios.post(`${API}/compare`, { paper_ids: comparePaperIds.value });
+                compareResult.value = res.data.comparison;
+                showToast('对比分析完成', 'success');
+            } catch(e) {
+                showToast('对比分析失败', 'error');
+            }
+            compareLoading.value = false;
+        };
+
+        const updateTags = async (paperId, tagsText) => {
+            const tags = tagsText.split(',').map(t => t.trim()).filter(Boolean);
+            try {
+                await axios.patch(`${API}/documents/${paperId}/tags`, { tags });
+                showToast('标签已更新', 'success');
+                await fetchDocuments();
+            } catch(e) {
+                showToast('标签更新失败', 'error');
+            }
+        };
+
+        const saveTags = async (paperId) => {
+            await updateTags(paperId, detailTagsInput.value);
+        };
+
+        // ------ 工具函数 ------
+        const formatTime = (iso) => {
+            if (!iso) return '--';
+            try { return new Date(iso).toLocaleString('zh-CN'); } catch(e) { return iso; }
+        };
+
+        const formatSize = (bytes) => {
+            if (!bytes) return '--';
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        };
+
+        const goToQA = (paperId) => {
+            activeTab.value = 'qa';
+            qaPaperFilter.value = paperId;
+        };
+
+        const goToReport = (paperId) => {
+            activeTab.value = 'report';
+            reportPaperId.value = paperId;
+            loadReport();
+        };
+
+        // ------ 补充缺失的方法 ------
+        const switchTab = (tab) => {
+            activeTab.value = tab;
+            if (tab === 'graph') {
+                if (!graphData.value) {
+                    loadGraph();
+                } else {
+                    nextTick(() => {
+                        if (graphChart) graphChart.resize();
+                    });
+                }
+            }
+            if (tab === 'reader' && readerPaperId.value && !readerLoaded.value) {
+                openReader();
+            }
+        };
+
+        const rebuildKB = async () => {
+            try {
+                showToast('正在重建知识库...', 'info');
+                await axios.post(`${API}/knowledge-base/rebuild`);
+                showToast('知识库重建完成！', 'success');
+            } catch(e) {
+                showToast('重建知识库失败', 'error');
+            }
+        };
+
+        const viewDetail = async (paperId) => {
+            try {
+                const res = await axios.get(`${API}/documents/${paperId}`);
+                detailData.value = res.data;
+                detailTagsInput.value = (res.data.tags || []).join(', ');
+                detailNoteInput.value = res.data.note || '';
+                showModal.value = true;
+            } catch(e) {
+                showToast('获取详情失败', 'error');
+            }
+        };
+
+        const statusTagClass = (status) => {
+            if (status === '已解析') return 'parsed';
+            if (status === '解析中') return 'parsing';
+            if (status === '解析失败') return 'failed';
+            return 'pending';
+        };
+
+        const statusIcon = (status) => {
+            if (status === '已解析') return 'fas fa-check-circle';
+            if (status === '解析中') return 'fas fa-spinner fa-pulse';
+            if (status === '解析失败') return 'fas fa-exclamation-circle';
+            return 'far fa-clock';
+        };
+
+        const saveNote = async (paperId) => {
+            try {
+                await axios.patch(`${API}/documents/${paperId}/note`, { note: detailNoteInput.value });
+                showToast('笔记已保存', 'success');
+                await fetchDocuments();
+            } catch(e) {
+                showToast('保存笔记失败', 'error');
+            }
+        };
+
+        const toggleFavorite = async (paperId, fav) => {
+            try {
+                await axios.patch(`${API}/documents/${paperId}/favorite`, { favorite: fav });
+                detailData.value.favorite = fav;
+                showToast(fav ? '已收藏' : '已取消收藏', 'success');
+                await fetchDocuments();
+            } catch(e) {
+                showToast('操作失败', 'error');
+            }
+        };
+
+        // ------ 知识图谱 ------
+        const loadGraph = async () => {
+            graphLoading.value = true;
+            try {
+                const res = await axios.get(`${API}/graph`);
+                graphData.value = res.data;
+                graphLoading.value = false;
+                await nextTick();
+                renderGraphChart();
+            } catch(e) {
+                showToast('加载知识图谱失败', 'error');
+                graphLoading.value = false;
+            }
+        };
+
+        const rebuildGraph = async () => {
+            try {
+                showToast('正在重建知识图谱...', 'info');
+                await axios.post(`${API}/graph/rebuild`);
+                showToast('知识图谱重建完成', 'success');
+                await loadGraph();
+            } catch(e) {
+                showToast('重建知识图谱失败', 'error');
+            }
+        };
+
+        const renderGraphChart = () => {
+            const dom = document.getElementById('graph-chart');
+            if (!dom || !graphData.value) return;
+            if (!window.echarts) return;
+            if (graphChart) graphChart.dispose();
+            graphChart = window.echarts.init(dom);
+
+            const categories = [
+                { name: '论文', itemStyle: { color: '#5470c6' } },
+                { name: '方法', itemStyle: { color: '#91cc75' } },
+                { name: '数据集', itemStyle: { color: '#fac858' } },
+                { name: '指标', itemStyle: { color: '#ee6666' } },
+                { name: '领域', itemStyle: { color: '#73c0de' } },
+                { name: '作者', itemStyle: { color: '#fc8452' } },
+            ];
+
+            const nodes = graphData.value.nodes.map(n => ({
+                id: n.id,
+                name: n.name,
+                symbolSize: n.symbolSize || 25,
+                category: n.category || 0,
+                itemStyle: n.type === 'paper' ? {
+                    borderColor: '#5470c6',
+                    borderWidth: 2,
+                } : {},
+                label: {
+                    show: n.type === 'paper' || (n.count && n.count > 1),
+                    fontSize: 11,
+                },
+            }));
+
+            const edges = graphData.value.edges.map((e, i) => ({
+                source: e.source,
+                target: e.target,
+                label: { show: true, formatter: e.label, fontSize: 9 },
+                lineStyle: { opacity: 0.5, curveness: 0.2 },
+            }));
+
+            graphChart.setOption({
+                tooltip: {
+                    formatter: (params) => {
+                        if (params.dataType === 'node') {
+                            const d = graphData.value.nodes.find(n => n.id === params.data.id);
+                            return `<b>${params.data.name}</b><br/>类型: ${d ? d.type : '未知'}`;
+                        }
+                        return `${params.data.source} → ${params.data.target}`;
+                    }
+                },
+                legend: [{ data: categories.map(c => c.name), bottom: 0 }],
+                series: [{
+                    type: 'graph',
+                    layout: 'force',
+                    roam: true,
+                    draggable: true,
+                    categories: categories,
+                    force: { repulsion: 300, edgeLength: [100, 250], gravity: 0.1 },
+                    data: nodes,
+                    edges: edges,
+                    emphasis: { focus: 'adjacency', lineStyle: { width: 3 } },
+                }]
+            });
+
+            graphChart.on('click', (params) => {
+                if (params.dataType === 'node') {
+                    const node = graphData.value.nodes.find(n => n.id === params.data.id);
+                    if (node && node.type === 'paper') {
+                        showToast('点击论文: ' + node.name);
+                    }
+                }
+            });
+        };
+
+        // ------ 在线阅读器 ------
+        const readerPaperId = ref('');
+        const readerLoaded = ref(false);
+        const readerLoadingMsg = ref('选择论文开始阅读');
+        const readerPage = ref(1);
+        const readerTotalPages = ref(0);
+        const readerZoom = ref(1.0);
+        const readerProgress = ref({ percentage: 0, current_page: 1, total_pages: 0, last_read_at: null, completed: false, time_spent_seconds: 0 });
+        const readerFigures = ref([]);
+        const readerCitations = ref([]);
+        const readerAnnotations = ref([]);
+        const readerBookmarks = ref([]);
+        const readerNotes = ref([]);
+        const readerSideTab = ref('annotations');
+        const readerAnnotationMode = ref(false);
+        const readerNewAnnotation = ref({ highlight: '', text: '', note: '' });
+        const readerBookmarkMode = ref(false);
+        const readerNewBookmark = ref({ title: '', note: '' });
+        const readerNoteContent = ref('');
+        const readerNoteTags = ref('');
+        const readerNotePage = ref(1);
+        const readerEditingNoteId = ref(null);
+        const readerCenter = ref(null);
+        let pdfDoc = null;
+        let readerProgressTimer = null;
+
+        const openReader = async () => {
+            if (!readerPaperId.value) return;
+            readerLoaded.value = false;
+            readerLoadingMsg.value = '正在加载PDF...';
+            readerPage.value = 1;
+            readerTotalPages.value = 0;
+            readerZoom.value = 1.0;
+            readerAnnotations.value = [];
+            readerBookmarks.value = [];
+            readerNotes.value = [];
+            readerFigures.value = [];
+            readerCitations.value = [];
+            readerProgress.value = { percentage: 0, current_page: 1, total_pages: 0, last_read_at: null, completed: false, time_spent_seconds: 0 };
+            pdfDoc = null;
+
+            // 配置PDF.js worker
+            if (typeof pdfjsLib !== 'undefined') {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3/build/pdf.worker.min.js';
+            }
+
+            try {
+                // 加载PDF
+                const pdfUrl = `${API}/papers/${readerPaperId.value}/pdf`;
+                const loadingTask = pdfjsLib.getDocument({ url: pdfUrl, cMapUrl: 'https://unpkg.com/pdfjs-dist@3/cmaps/', cMapPacked: true });
+                pdfDoc = await loadingTask.promise;
+                readerTotalPages.value = pdfDoc.numPages;
+                readerPage.value = 1;
+                await renderReaderPage();
+                readerLoaded.value = true;
+                readerLoadingMsg.value = '';
+
+                // 并行加载所有数据
+                await Promise.all([
+                    loadReaderAnnotations(),
+                    loadReaderBookmarks(),
+                    loadReaderNotes(),
+                    loadReaderFigures(),
+                    loadReaderCitations(),
+                    loadReaderProgress(),
+                ]);
+
+                // 启动进度追踪（每30秒自动保存）
+                startProgressTracking();
+            } catch (e) {
+                console.error('加载PDF失败:', e);
+                readerLoadingMsg.value = '加载失败: ' + (e.message || '未知错误');
+                readerLoaded.value = false;
+            }
+        };
+
+        const renderReaderPage = async () => {
+            if (!pdfDoc) return;
+            const page = await pdfDoc.getPage(readerPage.value);
+            const viewport = page.getViewport({ scale: readerZoom.value });
+            const canvas = document.getElementById('pdf-canvas');
+            if (!canvas) return;
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            const ctx = canvas.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+        };
+
+        const readerPrevPage = async () => {
+            if (readerPage.value <= 1) return;
+            readerPage.value--;
+            await renderReaderPage();
+            saveProgress();
+        };
+
+        const readerNextPage = async () => {
+            if (readerPage.value >= readerTotalPages.value) return;
+            readerPage.value++;
+            await renderReaderPage();
+            saveProgress();
+        };
+
+        const readerGoToPage = async (pageNum) => {
+            const p = parseInt(pageNum) || 1;
+            if (p < 1 || p > readerTotalPages.value) return;
+            readerPage.value = p;
+            await renderReaderPage();
+            saveProgress();
+            // 滚动到画布顶部
+            if (readerCenter.value) readerCenter.value.scrollTop = 0;
+        };
+
+        const readerZoomIn = async () => {
+            readerZoom.value = Math.min(3.0, readerZoom.value + 0.25);
+            await renderReaderPage();
+        };
+
+        const readerZoomOut = async () => {
+            readerZoom.value = Math.max(0.5, readerZoom.value - 0.25);
+            await renderReaderPage();
+        };
+
+        // ---- 进度 ----
+        const loadReaderProgress = async () => {
+            try {
+                const res = await axios.get(`${API}/papers/${readerPaperId.value}/reading-progress`);
+                readerProgress.value = res.data.progress || readerProgress.value;
+                // 恢复到上次阅读位置
+                if (readerProgress.value.current_page > 1 && readerProgress.value.current_page <= readerTotalPages.value) {
+                    readerPage.value = readerProgress.value.current_page;
+                    await renderReaderPage();
+                }
+            } catch (e) { /* 忽略 */ }
+        };
+
+        const saveProgress = async () => {
+            try {
+                await axios.post(`${API}/papers/${readerPaperId.value}/reading-progress`, {
+                    current_page: readerPage.value,
+                    total_pages: readerTotalPages.value,
+                    scroll_position: 0,
+                });
+                readerProgress.value.percentage = Math.round(readerPage.value / Math.max(readerTotalPages.value, 1) * 100 * 10) / 10;
+                readerProgress.value.current_page = readerPage.value;
+                if (readerProgress.value.percentage >= 100) readerProgress.value.completed = true;
+            } catch (e) { /* 忽略 */ }
+        };
+
+        const startProgressTracking = () => {
+            if (readerProgressTimer) clearInterval(readerProgressTimer);
+            readerProgressTimer = setInterval(() => {
+                if (readerPaperId.value && readerLoaded.value) {
+                    saveProgress();
+                }
+            }, 30000);
+        };
+
+        // ---- 图表和引用 ----
+        const loadReaderFigures = async () => {
+            try {
+                const res = await axios.get(`${API}/figures/${readerPaperId.value}`);
+                readerFigures.value = res.data.figures || [];
+            } catch (e) { /* 忽略 */ }
+        };
+
+        const loadReaderCitations = async () => {
+            try {
+                const res = await axios.get(`${API}/papers/${readerPaperId.value}/citations`);
+                readerCitations.value = res.data.rich_references || [];
+            } catch (e) { /* 忽略 */ }
+        };
+
+        // ---- 批注 ----
+        const loadReaderAnnotations = async () => {
+            try {
+                const res = await axios.get(`${API}/papers/${readerPaperId.value}/annotations`);
+                readerAnnotations.value = res.data.annotations || [];
+            } catch (e) { /* 忽略 */ }
+        };
+
+        const readerAddAnnotation = () => {
+            readerAnnotationMode.value = true;
+            readerBookmarkMode.value = false;
+            readerSideTab.value = 'annotations';
+            readerNewAnnotation.value = { highlight: '', text: '', note: '' };
+        };
+
+        const readerSaveAnnotation = async () => {
+            try {
+                const ann = readerNewAnnotation.value;
+                if (!ann.text && !ann.highlight) { showToast('请输入批注内容或高亮文本', 'error'); return; }
+                await axios.post(`${API}/papers/${readerPaperId.value}/annotations`, {
+                    page_num: readerPage.value,
+                    text: ann.text,
+                    highlight: ann.highlight,
+                    color: '#ffeb3b',
+                    note: ann.note,
+                });
+                readerAnnotationMode.value = false;
+                readerNewAnnotation.value = { highlight: '', text: '', note: '' };
+                await loadReaderAnnotations();
+                showToast('批注已添加', 'success');
+            } catch (e) { showToast('添加批注失败', 'error'); }
+        };
+
+        const readerDeleteAnnotation = async (annId) => {
+            try {
+                await axios.delete(`${API}/papers/${readerPaperId.value}/annotations/${annId}`);
+                await loadReaderAnnotations();
+                showToast('批注已删除', 'success');
+            } catch (e) { showToast('删除批注失败', 'error'); }
+        };
+
+        // ---- 书签 ----
+        const loadReaderBookmarks = async () => {
+            try {
+                const res = await axios.get(`${API}/papers/${readerPaperId.value}/bookmarks`);
+                readerBookmarks.value = res.data.bookmarks || [];
+            } catch (e) { /* 忽略 */ }
+        };
+
+        const readerAddBookmark = () => {
+            readerBookmarkMode.value = true;
+            readerAnnotationMode.value = false;
+            readerSideTab.value = 'bookmarks';
+            readerNewBookmark.value = { title: '', note: '' };
+        };
+
+        const readerSaveBookmark = async () => {
+            try {
+                const bm = readerNewBookmark.value;
+                if (!bm.title) { showToast('请输入书签标题', 'error'); return; }
+                await axios.post(`${API}/papers/${readerPaperId.value}/bookmarks`, {
+                    page_num: readerPage.value,
+                    title: bm.title,
+                    note: bm.note,
+                });
+                readerBookmarkMode.value = false;
+                readerNewBookmark.value = { title: '', note: '' };
+                await loadReaderBookmarks();
+                showToast('书签已添加', 'success');
+            } catch (e) { showToast('添加书签失败', 'error'); }
+        };
+
+        const readerDeleteBookmark = async (bmId) => {
+            try {
+                await axios.delete(`${API}/papers/${readerPaperId.value}/bookmarks/${bmId}`);
+                await loadReaderBookmarks();
+                showToast('书签已删除', 'success');
+            } catch (e) { showToast('删除书签失败', 'error'); }
+        };
+
+        // ---- 学习笔记 ----
+        const loadReaderNotes = async () => {
+            try {
+                const res = await axios.get(`${API}/papers/${readerPaperId.value}/learning-notes`);
+                readerNotes.value = res.data.notes || [];
+            } catch (e) { /* 忽略 */ }
+        };
+
+        const readerEditNote = (note) => {
+            readerNotePage.value = readerPage.value;
+            readerNoteContent.value = note.content || '';
+            readerNoteTags.value = (note.tags || []).join(', ');
+            readerEditingNoteId.value = note.id;
+            readerSideTab.value = 'notes';
+        };
+
+        const readerCancelEditNote = () => {
+            readerEditingNoteId.value = null;
+            readerNoteContent.value = '';
+            readerNoteTags.value = '';
+            readerNotePage.value = readerPage.value;
+        };
+
+        const readerSaveNote = async () => {
+            try {
+                const content = readerNoteContent.value.trim();
+                if (!content) { showToast('请输入笔记内容', 'error'); return; }
+                const tags = readerNoteTags.value.split(',').map(t => t.trim()).filter(Boolean);
+
+                if (readerEditingNoteId.value) {
+                    await axios.put(`${API}/papers/${readerPaperId.value}/learning-notes/${readerEditingNoteId.value}`, {
+                        page_num: readerNotePage.value,
+                        content,
+                        tags,
+                    });
+                } else {
+                    await axios.post(`${API}/papers/${readerPaperId.value}/learning-notes`, {
+                        page_num: readerPage.value,
+                        content,
+                        tags,
+                    });
+                }
+                readerCancelEditNote();
+                await loadReaderNotes();
+                showToast('笔记已保存', 'success');
+            } catch (e) { showToast('保存笔记失败', 'error'); }
+        };
+
+        const readerDeleteNote = async (noteId) => {
+            if (!confirm('确定要删除这条笔记吗？')) return;
+            try {
+                await axios.delete(`${API}/papers/${readerPaperId.value}/learning-notes/${noteId}`);
+                await loadReaderNotes();
+                showToast('笔记已删除', 'success');
+            } catch (e) { showToast('删除笔记失败', 'error'); }
+        };
+        onMounted(() => {
+            fetchDocuments();
+        });
+
+        onUnmounted(() => {
+            if (readerProgressTimer) clearInterval(readerProgressTimer);
+        });
+
+        // ------ 返回所有响应式数据和方法 ------
+        return {
+            activeTab, documents, uploadMsg, uploadMsgType, fileInput,
+            qaInput, qaLoading, qaPaperFilter, chatHistory, chatBox,
+            reportPaperId, reportText, reportData, reportLoading, reportFigures, comparePaperIds, compareResult, compareLoading, detailTagsInput,
+            showModal, detailData, detailNoteInput, toast, parsedDocs,
+            graphData, graphLoading,
+            // 在线阅读器
+            readerPaperId, readerLoaded, readerLoadingMsg, readerPage, readerTotalPages, readerZoom,
+            readerProgress, readerFigures, readerCitations, readerAnnotations, readerBookmarks, readerNotes,
+            readerSideTab, readerAnnotationMode, readerNewAnnotation, readerBookmarkMode, readerNewBookmark,
+            readerNoteContent, readerNoteTags, readerNotePage, readerEditingNoteId, readerCenter,
+            openReader, readerPrevPage, readerNextPage, readerGoToPage, readerZoomIn, readerZoomOut,
+            readerAddBookmark, readerSaveBookmark, readerDeleteBookmark,
+            readerAddAnnotation, readerSaveAnnotation, readerDeleteAnnotation,
+            readerEditNote, readerSaveNote, readerCancelEditNote, readerDeleteNote,
+            loadReaderBookmarks, loadReaderNotes, loadReaderAnnotations,
+            handleUpload, handleDrop, uploadFile, fetchDocuments,
+            parsePaper, deletePaper,
+            askQuestion, clearChat, intentLabel,
+            loadReport, exportReport, runCompare, updateTags, saveTags, toggleComparePaper, getScoreColor,
+            formatTime, formatSize,
+            goToQA, goToReport, showToast,
+            switchTab, rebuildKB, viewDetail,
+            statusTagClass, statusIcon,
+            saveNote, toggleFavorite,
+            loadGraph, rebuildGraph,
+        };
+    }
+    }).mount('#app');
+    }
+    
+    // Vue/Axios 已就绪 → 直接初始化
+    if (typeof Vue !== 'undefined' && typeof axios !== 'undefined') {
+        initApp();
+    } else {
+        // 从 unpkg 加载失败 → 尝试国内 CDN 兜底
+        var fallbackScripts = [];
+        if (typeof Vue === 'undefined') {
+            fallbackScripts.push('https://cdn.bootcdn.net/ajax/libs/vue/3.3.4/vue.global.prod.min.js');
+        }
+        if (typeof axios === 'undefined') {
+            fallbackScripts.push('https://cdn.bootcdn.net/ajax/libs/axios/1.4.0/axios.min.js');
+        }
+        if (fallbackScripts.length === 0) {
+            initApp();
+        } else {
+            var loaded = 0;
+            fallbackScripts.forEach(function(src) {
+                var s = document.createElement('script');
+                s.src = src;
+                s.onload = s.onerror = function() {
+                    loaded++;
+                    if (loaded >= fallbackScripts.length) initApp();
+                };
+                document.head.appendChild(s);
+            });
+        }
+    }
+})();
+</script>
+</body>
+</html>
+
+
