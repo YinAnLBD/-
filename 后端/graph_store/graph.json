@@ -1,596 +1,369 @@
 {
   "entities": {
-    "methods:gat": {
-      "id": "methods:gat",
-      "name": "gat",
-      "type": "methods",
-      "count": 23,
+    "research_background:Dempster": {
+      "id": "research_background:Dempster",
+      "name": "Dempster",
+      "type": "research_background",
+      "count": 3,
       "papers": [
-        "2b07c3f0",
-        "0497bea9"
+        "09009b5d",
+        "13047afd",
+        "20e70fa3"
       ]
     },
-    "methods:gan": {
-      "id": "methods:gan",
-      "name": "gan",
-      "type": "methods",
-      "count": 4,
+    "research_background:average belief": {
+      "id": "research_background:average belief",
+      "name": "average belief",
+      "type": "research_background",
+      "count": 1,
       "papers": [
-        "2b07c3f0",
-        "0497bea9",
-        "57eb6ece"
+        "09009b5d"
       ]
     },
-    "methods:bert": {
-      "id": "methods:bert",
-      "name": "bert",
-      "type": "methods",
-      "count": 13,
+    "research_question:Dempster": {
+      "id": "research_question:Dempster",
+      "name": "Dempster",
+      "type": "research_question",
+      "count": 3,
       "papers": [
-        "2b07c3f0",
-        "0497bea9",
-        "9438f22d"
+        "09009b5d",
+        "13047afd",
+        "20e70fa3"
       ]
     },
-    "datasets:ted": {
-      "id": "datasets:ted",
-      "name": "ted",
-      "type": "datasets",
-      "count": 194,
+    "research_question:average belief": {
+      "id": "research_question:average belief",
+      "name": "average belief",
+      "type": "research_question",
+      "count": 1,
       "papers": [
-        "2b07c3f0",
-        "0497bea9"
+        "09009b5d"
       ]
     },
-    "datasets:math": {
-      "id": "datasets:math",
-      "name": "Math",
-      "type": "datasets",
-      "count": 12,
+    "method:Dempster": {
+      "id": "method:Dempster",
+      "name": "Dempster",
+      "type": "method",
+      "count": 3,
       "papers": [
-        "2b07c3f0",
-        "57eb6ece",
-        "9438f22d"
+        "09009b5d",
+        "13047afd",
+        "20e70fa3"
       ]
     },
-    "metrics:ppl": {
-      "id": "metrics:ppl",
-      "name": "ppl",
-      "type": "metrics",
-      "count": 38,
+    "method:average belief": {
+      "id": "method:average belief",
+      "name": "average belief",
+      "type": "method",
+      "count": 1,
       "papers": [
-        "2b07c3f0",
-        "0497bea9"
+        "09009b5d"
       ]
     },
-    "metrics:iou": {
-      "id": "metrics:iou",
-      "name": "iou",
-      "type": "metrics",
-      "count": 20,
+    "experiment:averaging": {
+      "id": "experiment:averaging",
+      "name": "averaging",
+      "type": "experiment",
+      "count": 1,
       "papers": [
-        "2b07c3f0",
-        "0497bea9"
+        "09009b5d"
       ]
     },
-    "metrics:roc": {
-      "id": "metrics:roc",
-      "name": "roc",
-      "type": "metrics",
-      "count": 14,
+    "experiment:平均法": {
+      "id": "experiment:平均法",
+      "name": "平均法",
+      "type": "experiment",
+      "count": 1,
       "papers": [
-        "2b07c3f0",
-        "0497bea9"
+        "09009b5d"
       ]
     },
-    "metrics:map": {
-      "id": "metrics:map",
-      "name": "map",
-      "type": "metrics",
-      "count": 7,
+    "result:averaging": {
+      "id": "result:averaging",
+      "name": "averaging",
+      "type": "result",
+      "count": 1,
       "papers": [
-        "2b07c3f0",
-        "0497bea9"
+        "09009b5d"
       ]
     },
-    "authors:fuyuan xiao": {
-      "id": "authors:fuyuan xiao",
-      "name": "Fuyuan Xiao",
-      "type": "authors",
+    "result:平均法": {
+      "id": "result:平均法",
+      "name": "平均法",
+      "type": "result",
+      "count": 1,
+      "papers": [
+        "09009b5d"
+      ]
+    },
+    "research_background:Lefevre": {
+      "id": "research_background:Lefevre",
+      "name": "Lefevre",
+      "type": "research_background",
+      "count": 1,
+      "papers": [
+        "13047afd"
+      ]
+    },
+    "research_question:Lefevre": {
+      "id": "research_question:Lefevre",
+      "name": "Lefevre",
+      "type": "research_question",
+      "count": 1,
+      "papers": [
+        "13047afd"
+      ]
+    },
+    "method:Lefevre": {
+      "id": "method:Lefevre",
+      "name": "Lefevre",
+      "type": "method",
+      "count": 1,
+      "papers": [
+        "13047afd"
+      ]
+    },
+    "experiment:Dempster": {
+      "id": "experiment:Dempster",
+      "name": "Dempster",
+      "type": "experiment",
       "count": 2,
       "papers": [
-        "2b07c3f0"
+        "13047afd",
+        "20e70fa3"
       ]
     },
-    "methods:machine learning": {
-      "id": "methods:machine learning",
-      "name": "machine learning",
-      "type": "methods",
-      "count": 8,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "methods:knn": {
-      "id": "methods:knn",
-      "name": "KNN",
-      "type": "methods",
-      "count": 4,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "methods:svm": {
-      "id": "methods:svm",
-      "name": "SVM",
-      "type": "methods",
-      "count": 4,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "methods:decision tree": {
-      "id": "methods:decision tree",
-      "name": "decision tree",
-      "type": "methods",
+    "experiment:Lefevre": {
+      "id": "experiment:Lefevre",
+      "name": "Lefevre",
+      "type": "experiment",
       "count": 1,
       "papers": [
-        "0497bea9"
+        "13047afd"
       ]
     },
-    "methods:decision\ntree": {
-      "id": "methods:decision\ntree",
-      "name": "Decision\nTree",
-      "type": "methods",
-      "count": 1,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "methods:machine\nlearning": {
-      "id": "methods:machine\nlearning",
-      "name": "Machine\nLearning",
-      "type": "methods",
-      "count": 1,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "metrics:accuracy": {
-      "id": "metrics:accuracy",
-      "name": "accuracy",
-      "type": "metrics",
-      "count": 23,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "metrics:precision": {
-      "id": "metrics:precision",
-      "name": "precision",
-      "type": "metrics",
-      "count": 1,
-      "papers": [
-        "0497bea9"
-      ]
-    },
-    "fields:bioinformatics": {
-      "id": "fields:bioinformatics",
-      "name": "bioinformatics",
-      "type": "fields",
+    "result:Dempster": {
+      "id": "result:Dempster",
+      "name": "Dempster",
+      "type": "result",
       "count": 2,
       "papers": [
-        "0497bea9"
+        "13047afd",
+        "20e70fa3"
       ]
     },
-    "authors:classification": {
-      "id": "authors:classification",
-      "name": "Classification",
-      "type": "authors",
+    "result:Lefevre": {
+      "id": "result:Lefevre",
+      "name": "Lefevre",
+      "type": "result",
       "count": 1,
       "papers": [
-        "0497bea9"
+        "13047afd"
+      ]
+    },
+    "innovation:Lefevre": {
+      "id": "innovation:Lefevre",
+      "name": "Lefevre",
+      "type": "innovation",
+      "count": 1,
+      "papers": [
+        "13047afd"
+      ]
+    },
+    "innovation:Dempster": {
+      "id": "innovation:Dempster",
+      "name": "Dempster",
+      "type": "innovation",
+      "count": 1,
+      "papers": [
+        "13047afd"
+      ]
+    },
+    "limitation:Lefevre": {
+      "id": "limitation:Lefevre",
+      "name": "Lefevre",
+      "type": "limitation",
+      "count": 1,
+      "papers": [
+        "13047afd"
+      ]
+    },
+    "research_background:generic axiomatic framework": {
+      "id": "research_background:generic axiomatic framework",
+      "name": "generic axiomatic framework",
+      "type": "research_background",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "research_question:generic axiomatic framework": {
+      "id": "research_question:generic axiomatic framework",
+      "name": "generic axiomatic framework",
+      "type": "research_question",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "method:generic axiomatic framework": {
+      "id": "method:generic axiomatic framework",
+      "name": "generic axiomatic framework",
+      "type": "method",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "experiment:weighting factors": {
+      "id": "experiment:weighting factors",
+      "name": "weighting factors",
+      "type": "experiment",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "result:weighting factors": {
+      "id": "result:weighting factors",
+      "name": "weighting factors",
+      "type": "result",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "innovation:weighting factors": {
+      "id": "innovation:weighting factors",
+      "name": "weighting factors",
+      "type": "innovation",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "innovation:略依赖于如何确定权重因子": {
+      "id": "innovation:略依赖于如何确定权重因子",
+      "name": "略依赖于如何确定权重因子",
+      "type": "innovation",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "limitation:weighting factors": {
+      "id": "limitation:weighting factors",
+      "name": "weighting factors",
+      "type": "limitation",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
+      ]
+    },
+    "limitation:略依赖于如何确定权重因子": {
+      "id": "limitation:略依赖于如何确定权重因子",
+      "name": "略依赖于如何确定权重因子",
+      "type": "limitation",
+      "count": 1,
+      "papers": [
+        "20e70fa3"
       ]
     }
   },
   "relations": [
     {
-      "source": "2b07c3f0",
-      "target": "gat",
-      "relation": "uses_method",
-      "label": "使用"
+      "source": "09009b5d",
+      "target": "13047afd",
+      "relation": "shares_research_background",
+      "label": "共同背景: Dempster",
+      "paper_id": "09009b5d"
     },
     {
-      "source": "2b07c3f0",
-      "target": "gan",
-      "relation": "uses_method",
-      "label": "使用"
+      "source": "09009b5d",
+      "target": "13047afd",
+      "relation": "shares_research_question",
+      "label": "共同问题: Dempster",
+      "paper_id": "09009b5d"
     },
     {
-      "source": "2b07c3f0",
-      "target": "bert",
-      "relation": "uses_method",
-      "label": "使用"
+      "source": "09009b5d",
+      "target": "13047afd",
+      "relation": "shares_method",
+      "label": "共同方法: Dempster",
+      "paper_id": "09009b5d"
     },
     {
-      "source": "2b07c3f0",
-      "target": "ted",
-      "relation": "evaluates_on",
-      "label": "评估于"
+      "source": "09009b5d",
+      "target": "20e70fa3",
+      "relation": "shares_research_background",
+      "label": "共同背景: Dempster",
+      "paper_id": "09009b5d"
     },
     {
-      "source": "2b07c3f0",
-      "target": "Math",
-      "relation": "evaluates_on",
-      "label": "评估于"
+      "source": "09009b5d",
+      "target": "20e70fa3",
+      "relation": "shares_research_question",
+      "label": "共同问题: Dempster",
+      "paper_id": "09009b5d"
     },
     {
-      "source": "2b07c3f0",
-      "target": "ppl",
-      "relation": "achieves",
-      "label": "达到"
+      "source": "09009b5d",
+      "target": "20e70fa3",
+      "relation": "shares_method",
+      "label": "共同方法: Dempster",
+      "paper_id": "09009b5d"
     },
     {
-      "source": "2b07c3f0",
-      "target": "iou",
-      "relation": "achieves",
-      "label": "达到"
+      "source": "13047afd",
+      "target": "20e70fa3",
+      "relation": "shares_research_background",
+      "label": "共同背景: Dempster",
+      "paper_id": "13047afd"
     },
     {
-      "source": "2b07c3f0",
-      "target": "roc",
-      "relation": "achieves",
-      "label": "达到"
+      "source": "13047afd",
+      "target": "20e70fa3",
+      "relation": "shares_research_question",
+      "label": "共同问题: Dempster",
+      "paper_id": "13047afd"
     },
     {
-      "source": "2b07c3f0",
-      "target": "map",
-      "relation": "achieves",
-      "label": "达到"
+      "source": "13047afd",
+      "target": "20e70fa3",
+      "relation": "shares_method",
+      "label": "共同方法: Dempster",
+      "paper_id": "13047afd"
     },
     {
-      "source": "Fuyuan Xiao",
-      "target": "2b07c3f0",
-      "relation": "authored_by",
-      "label": "作者"
+      "source": "13047afd",
+      "target": "20e70fa3",
+      "relation": "shares_experiment",
+      "label": "共同实验: Dempster",
+      "paper_id": "13047afd"
     },
     {
-      "source": "gat",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gat",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gan",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gan",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "bert",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "bert",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "0497bea9",
-      "target": "bert",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "machine learning",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "KNN",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "SVM",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "gat",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "gan",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "decision tree",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "Decision\nTree",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "Machine\nLearning",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "0497bea9",
-      "target": "ted",
-      "relation": "evaluates_on",
-      "label": "评估于"
-    },
-    {
-      "source": "0497bea9",
-      "target": "accuracy",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "0497bea9",
-      "target": "ppl",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "0497bea9",
-      "target": "ROC",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "0497bea9",
-      "target": "map",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "0497bea9",
-      "target": "iou",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "0497bea9",
-      "target": "precision",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "Classification",
-      "target": "0497bea9",
-      "relation": "authored_by",
-      "label": "作者"
-    },
-    {
-      "source": "0497bea9",
-      "target": "bioinformatics",
-      "relation": "belongs_to",
-      "label": "属于"
-    },
-    {
-      "source": "bert",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "machine learning",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "KNN",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "SVM",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gat",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "57eb6ece",
-      "target": "gan",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "57eb6ece",
-      "target": "Math",
-      "relation": "evaluates_on",
-      "label": "评估于"
-    },
-    {
-      "source": "gan",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "9438f22d",
-      "target": "bert",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "9438f22d",
-      "target": "math",
-      "relation": "evaluates_on",
-      "label": "评估于"
-    },
-    {
-      "source": "bert",
-      "target": "math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "gat",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "gan",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "bert",
-      "relation": "uses_method",
-      "label": "使用"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "ted",
-      "relation": "evaluates_on",
-      "label": "评估于"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "Math",
-      "relation": "evaluates_on",
-      "label": "评估于"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "ppl",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "iou",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "roc",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "2b07c3f0",
-      "target": "map",
-      "relation": "achieves",
-      "label": "达到"
-    },
-    {
-      "source": "Fuyuan Xiao",
-      "target": "2b07c3f0",
-      "relation": "authored_by",
-      "label": "作者"
-    },
-    {
-      "source": "gat",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gat",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gan",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "gan",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "bert",
-      "target": "ted",
-      "relation": "applied_on",
-      "label": "应用于"
-    },
-    {
-      "source": "bert",
-      "target": "Math",
-      "relation": "applied_on",
-      "label": "应用于"
+      "source": "13047afd",
+      "target": "20e70fa3",
+      "relation": "shares_result",
+      "label": "共同结论: Dempster",
+      "paper_id": "13047afd"
     }
   ],
   "paper_nodes": {
-    "2b07c3f0": {
-      "id": "2b07c3f0",
-      "name": "6 Quantum X-entropy in generalized quantum evidence theory",
-      "type": "paper",
-      "entity_count": 10
+    "09009b5d": {
+      "id": "09009b5d",
+      "name": "（5）Murphy C K——Combining belief function",
+      "type": "paper"
     },
-    "0497bea9": {
-      "id": "0497bea9",
-      "name": "qgfn",
-      "type": "paper",
-      "entity_count": 18
+    "13047afd": {
+      "id": "13047afd",
+      "name": "（4）Haenni R_Are alternatives to Dempster",
+      "type": "paper"
     },
-    "57eb6ece": {
-      "id": "57eb6ece",
-      "name": "3 从量子力学到量子决策",
-      "type": "paper",
-      "entity_count": 2
-    },
-    "4fb66adb": {
-      "id": "4fb66adb",
-      "name": "1 量子信息处理技术",
-      "type": "paper",
-      "entity_count": 0
-    },
-    "9438f22d": {
-      "id": "9438f22d",
-      "name": "2 当概率成为复数",
-      "type": "paper",
-      "entity_count": 2
+    "20e70fa3": {
+      "id": "20e70fa3",
+      "name": "（3）E.lefevre——Belief function combinatio",
+      "type": "paper"
     }
   }
 }

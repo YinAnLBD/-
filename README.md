@@ -1,176 +1,161 @@
-# 科研文献智能解析与知识服务系统
+# 科研文献智能解析与知识服务系统 v4.0
 
-基于 **FastAPI + Vue3 + RAG + Agent** 的科研论文智能解析平台。
+基于 **FastAPI + Vue 3 + MySQL + 多Agent协作** 的学术文献智能解析平台。
 
-## 核心功能
+## 核心特性
 
-- **PDF 智能解析 (v3.0)**：上传研究论文 PDF，自动提取文本、多级章节、图表定位、参考文献，解析作者/年份/DOI
-- **结构化信息抽取 (v2.0)**：LLM (DeepSeek v4-pro) 智能提取 7 个维度 —— 研究背景、研究问题、方法、实验、结果、创新点、局限性
-- **向量知识库构建 (v2.0)**：BGE Embedding + FAISS 向量检索，语义分块、富元数据增强、高效检索
-- **RAG 智能问答**：基于检索增强生成的多轮对话问答，支持意图识别、来源追溯
-- **研读报告生成 (v3.0)**：结构化 JSON 报告 → 前端可视化渲染（论文画像雷达图、信息卡片、AI 研究建议）
-- **AI 个性化建议**：基于 LLM 动态生成论文进一步研究建议（非固定模板）
-- **文献对比分析 (v3.0)**：可视化对比表格（10 维度 × N 篇论文）+ LLM 深度对比分析
-- **知识图谱可视化**：自动抽取方法、数据集、指标、学者实体，ECharts 交互式展示
-- **在线阅读器**：PDF 嵌入阅读、批注、书签、学习笔记、阅读进度追踪
-- **文献管理**：标签分类、收藏、笔记、全文检索
+- **多Agent协作架构** — 解析/抽取/知识库/报告/问答 5个Agent通过消息总线通信，黑板共享状态
+- **MySQL持久化** — 论文、向量、知识图谱、Agent日志全部存储于MySQL，配置文件读取密码
+- **PDF深度解析** — 支持章节/图表/参考文献结构化提取
+- **AI信息抽取** — DeepSeek LLM + 规则双引擎，提取7维核心字段
+- **结构化研读报告** — ECharts雷达图评分 + AI动态建议 + 章节/图表索引
+- **多维度文献对比** — 10维对比表格 + 共同关键词高亮 + AI三段式分析
+- **RAG智能问答** — 基于BGE向量检索 + LLM生成，支持多轮对话
+- **知识图谱** — 自动抽取实体关系，ECharts交互式可视化
+- **阅读辅助** — PDF在线批注、书签、阅读进度、学习笔记
+- **引用导航** — 引用定位与页码跳转
 
-## 项目结构
+## 技术栈
 
-```
-科研文献解析/
-├── 后端/
-│   ├── main.py              # FastAPI 主服务（36 条 API 路由全部在此）
-│   ├── pdf_parser.py        # PDF 解析模块 v3.0（章节层级/参考文献/图表/元数据）
-│   ├── agent_workflow.py    # Agent 工作流（解析、抽取、知识库、问答、报告）
-│   ├── knowledge_base.py    # 向量知识库 v2.0（语义分块 + FAISS + BGE）
-│   ├── knowledge_graph.py   # 知识图谱（实体抽取 + 关系构建）
-│   ├── rag_engine.py        # RAG 问答引擎（意图识别 + LLM + 过滤）
-│   ├── requirements.txt     # Python 依赖
-│   ├── uploaded_papers/     # 上传的 PDF 文件
-│   ├── parsed/              # 解析结果 JSON
-│   ├── vector_store/        # FAISS 索引 + 文档存储
-│   ├── graph_store/         # 知识图谱持久化
-│   └── .env                 # API Key 配置（可选）
-├── 前端/
-│   └── index.html           # Vue3 单页应用（~100KB，全部前端逻辑）
-└── 文档/
-    ├── 系统功能说明.md       # 详细功能说明 + API 一览
-    └── 项目库文档@科研文献智能解析与知识服务系统.docx  # 原始需求文档
-```
+| 层级 | 技术 |
+|------|------|
+| 后端框架 | FastAPI 0.104 |
+| 前端 | Vue 3 CDN + ECharts 5 + PDF.js |
+| 多Agent | 消息总线 + 黑板模式 + 能力注册 |
+| 向量存储 | MySQL BLOB + FAISS (可选) + BGE Embedding |
+| LLM | DeepSeek Chat API |
+| 数据库 | MySQL 8.0+ (PyMySQL + DBUtils连接池) |
+| PDF解析 | PyMuPDF / pdfplumber |
 
 ## 快速启动
 
-### 1. 安装依赖
+### 1. 环境准备
 
 ```bash
+# 安装依赖
 cd 后端
 pip install -r requirements.txt
+
+# 确保MySQL服务已启动（默认localhost:3306）
 ```
 
-> 首次运行时 `sentence-transformers` 会自动下载 BGE 模型（约 400MB）。
-> 若网络受限，可设环境变量 `HF_ENDPOINT=https://hf-mirror.com` 使用镜像。
+### 2. 配置
 
-### 2. 配置 API Key
+编辑 `后端/.env`：
 
-创建 `后端/.env` 文件（或直接修改环境变量）：
+```
+OPENAI_API_KEY=sk-your-key
+OPENAI_API_BASE=https://api.deepseek.com
+LLM_MODEL=deepseek-chat
 
-```bash
-OPENAI_API_KEY=sk-your-deepseek-key     # DeepSeek API Key（必需，否则使用关键词回退）
-OPENAI_API_BASE=https://api.deepseek.com # API 端点
-LLM_MODEL=deepseek-v4-pro               # 模型名称
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=your_password
+MYSQL_DATABASE=research_papers
 ```
 
-> 支持兼容 OpenAI 格式接口：DeepSeek / OpenAI / 通义千问 等。
-
-### 3. 启动服务
+### 3. 启动
 
 ```bash
 cd 后端
 python main.py
 ```
 
-服务默认监听：
-- 前端页面：http://localhost:8000
-- API 文档：http://localhost:8000/docs
-- 健康检查：http://localhost:8000/health
+访问 `http://localhost:8000` 打开前端页面，`http://localhost:8000/docs` 查看API文档。
 
-## 技术栈
+## 多Agent架构
 
-| 层级 | 技术 |
-|------|------|
-| **API 框架** | FastAPI + Uvicorn |
-| **PDF 解析** | PyMuPDF (fitz) / pdfplumber |
-| **向量检索** | FAISS + BGE Embedding (sentence-transformers) |
-| **大模型** | DeepSeek v4-pro (OpenAI 兼容接口) + 通义千问 |
-| **前端** | Vue 3 (CDN) + Axios + ECharts |
-| **图标** | Font Awesome 6 |
-| **导出引擎** | python-docx (DOCX) |
+```
+                     MessageBus (消息总线)
+                    /    |    |    |    \
+              Parse → Extract → KB → QA → Report
+                  \    |    |    |    /
+                SharedBlackboard (共享黑板)
+                         |
+                   MySQL (持久化)
+```
 
-## 全部 API 接口
+- **ParseAgent**: PDF解析 → 写黑板(文本/章节/元数据)
+- **ExtractAgent**: LLM+规则抽取 → 自我评估质量 → 低质量时请求QAAgent评审
+- **KBAgent**: 语义分块 → 向量化 → MySQL存储
+- **QAAgent**: RAG问答 + 接收评审委托
+- **ReportAgent**: 结构化报告 + AI建议 + 雷达图评分
+- **AgentOrchestrator**: 动态创建Agent实例 + 消息总线 + 黑板管理 + MySQL事件日志
 
-### 文献管理
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/upload` | 上传 PDF 论文 |
-| GET | `/documents` | 获取文献列表 |
-| GET | `/documents/{paper_id}` | 获取单篇论文详情 |
-| DELETE | `/documents/{paper_id}` | 删除论文（含文件/向量/图谱） |
-| PATCH | `/documents/{paper_id}/tags` | 更新标签 |
-| PATCH | `/documents/{paper_id}/favorite` | 切换收藏 |
-| PATCH | `/documents/{paper_id}/note` | 更新笔记 |
+## API概览 (36个核心端点)
 
-### 论文解析与对比
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/parse/{paper_id}` | 触发智能解析（Agent 全流程） |
-| POST | `/compare` | 多论文对比分析（LLM 深度分析 + 10维表格） |
-| GET | `/figures/{paper_id}` | 获取图表列表 |
+| 模块 | 方法 | 路径 | 说明 |
+|------|------|------|------|
+| 论文 | POST | `/upload` | 上传PDF |
+| 论文 | GET | `/documents` | 文献列表 |
+| 论文 | DELETE | `/documents/{id}` | 删除论文(M+SQL+向量+图谱) |
+| 论文 | PATCH | `/documents/{id}/tags` | 更新标签 |
+| 论文 | PATCH | `/documents/{id}/favorite` | 收藏/取消 |
+| 论文 | PATCH | `/documents/{id}/note` | 更新笔记 |
+| 解析 | POST | `/parse/{id}` | 触发多Agent解析 |
+| 问答 | POST | `/ask` | 通用问答 |
+| 问答 | POST | `/ask/{id}` | 指定论文问答 |
+| 问答 | POST | `/chat/clear` | 清空对话 |
+| 报告 | GET | `/report/{id}` | 获取结构化研读报告 |
+| 报告 | GET | `/report/{id}/export?format=txt/md/docx` | 导出报告 |
+| 对比 | POST | `/compare` | 多论文对比 |
+| 图谱 | GET | `/graph` | 知识图谱数据 |
+| 图谱 | GET | `/graph/paper/{id}` | 论文子图 |
+| 图谱 | POST | `/graph/rebuild` | 重建图谱 |
+| 知识库 | GET | `/knowledge-base/stats` | 统计信息 |
+| 知识库 | POST | `/knowledge-base/rebuild` | 重建知识库 |
+| 图表 | GET | `/figures/{id}` | 论文图表列表 |
+| PDF | GET | `/papers/{id}/pdf` | 在线PDF阅读 |
+| 引用 | GET | `/papers/{id}/citations` | 引用列表+导航 |
+| 批注 | GET/POST/DELETE | `/papers/{id}/annotations` | 批注CRUD |
+| 书签 | GET/POST/DELETE | `/papers/{id}/bookmarks` | 书签CRUD |
+| 进度 | GET/POST | `/papers/{id}/reading-progress` | 阅读进度 |
+| 笔记 | GET/POST/PUT/DELETE | `/papers/{id}/learning-notes` | 学习笔记CRUD |
+| Agent | GET | `/agent/history/{id}` | Agent协作历史 |
+| Agent | GET | `/agent/stats` | 编排器统计 |
+| 系统 | GET | `/health` | 健康检查(含MySQL状态) |
 
-### 智能问答
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/ask` | 全局 RAG 问答（可选论文范围） |
-| POST | `/ask/{paper_id}` | 指定论文问答 |
-| POST | `/chat/clear` | 清空对话历史 |
+## 数据库Schema (10张表)
 
-### 研读报告 (v3.0)
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/report/{paper_id}` | 获取结构化研读报告（JSON，含画像评分+AI建议） |
-| GET | `/report/{paper_id}/export` | 导出报告（?format=txt/md/docx） |
+| 表名 | 说明 | 关键字段 |
+|------|------|---------|
+| `papers` | 论文元数据 | id, title, status, tags(JSON), metadata_json |
+| `chunks` | 文本块+向量 | embedding(MEDIUMBLOB), text_content, section |
+| `extracted_info` | 七维抽取信息 | research_background ~ limitation |
+| `reports` | 结构化报告 | report_json(JSON) |
+| `kg_entities` | 知识图谱实体 | id, name, entity_type, papers_json |
+| `kg_relations` | 图谱关系 | source_id, target_id, relation_type |
+| `agent_events` | Agent协作日志 | agent_name, event_type, event_data(JSON) |
+| `user_annotations` | PDF批注 | page_num, highlight, bbox_json |
+| `user_bookmarks` | 书签 | page_num, title |
+| `reading_progress` | 阅读进度 | current_page, percentage, time_spent_sec |
+| `learning_notes` | 学习笔记 | content, tags_json |
 
-### 知识库与图谱
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/knowledge-base/stats` | 知识库统计（总块数/论文数） |
-| POST | `/knowledge-base/rebuild` | 重建知识库 |
-| GET | `/graph` | 获取全局知识图谱 |
-| POST | `/graph/rebuild` | 重建图谱 |
-| GET | `/graph/paper/{paper_id}` | 获取单篇论文子图 |
+## 项目结构
 
-### PDF 在线阅读（批注 / 书签 / 进度 / 笔记）
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/papers/{paper_id}/pdf` | 获取 PDF 文件 |
-| GET | `/papers/{paper_id}/annotations` | 获取批注列表 |
-| POST | `/papers/{paper_id}/annotations` | 添加批注 |
-| DELETE | `/papers/{paper_id}/annotations/{annotation_id}` | 删除批注 |
-| GET | `/papers/{paper_id}/bookmarks` | 获取书签列表 |
-| POST | `/papers/{paper_id}/bookmarks` | 添加书签 |
-| DELETE | `/papers/{paper_id}/bookmarks/{bookmark_id}` | 删除书签 |
-| GET | `/papers/{paper_id}/reading-progress` | 获取阅读进度 |
-| POST | `/papers/{paper_id}/reading-progress` | 更新阅读进度 |
-| GET | `/papers/{paper_id}/learning-notes` | 获取学习笔记 |
-| POST | `/papers/{paper_id}/learning-notes` | 添加笔记 |
-| PUT | `/papers/{paper_id}/learning-notes/{note_id}` | 更新笔记 |
-| DELETE | `/papers/{paper_id}/learning-notes/{note_id}` | 删除笔记 |
-| GET | `/papers/{paper_id}/citations` | 获取参考文献 |
-| GET | `/health` | 健康检查 |
+```
+科研文献解析/
+├── 后端/
+│   ├── .env                    # 环境变量（密码不硬编码）
+│   ├── main.py                 # FastAPI主服务 (36 API)
+│   ├── database.py             # MySQL连接池 + Schema + CRUD
+│   ├── agent_workflow.py       # 多Agent协作架构
+│   ├── knowledge_base.py       # MySQL向量存储 + FAISS
+│   ├── knowledge_graph.py      # 知识图谱构建
+│   ├── rag_engine.py           # RAG问答引擎
+│   ├── pdf_parser.py           # PDF解析器
+│   └── requirements.txt        # 依赖清单
+├── 前端/
+│   └── index.html              # Vue 3 SPA
+├── 文档/
+│   └── 系统功能说明.md
+└── README.md
+```
 
-## 核心模块版本
+## 版本历史
 
-| 模块 | 版本 | 关键特性 |
-|------|------|----------|
-| pdf_parser | v3.0 | 多级章节提取、参考文献按编号分割、图表准确定位、DOI/年份/期刊提取、页码→章节映射 |
-| knowledge_base | v2.0 | 语义分块、富元数据增强、去噪过滤、FAISS+BGE 混合检索 |
-| agent_workflow | v3.0 | LLM 增强结构化抽取 (7 维度)、章节定位回退、论文画像评分、AI 个性化建议 |
-| rag_engine | v1.0 | 意图识别、来源追溯、双 API 支持 (DeepSeek / 千问 / 关键词) |
-
-## 需求文档对照
-
-| 需求项（Word 文档） | 实现状态 |
-|---------------------|----------|
-| PDF 上传与文献管理 | ✅ 已实现 |
-| PDF 智能解析与结构化提取 | ✅ 已实现 (v3.0) |
-| 论文核心信息抽取 | ✅ 已实现 (v2.0 LLM) |
-| 向量知识库构建 | ✅ 已实现 (v2.0) |
-| RAG 智能问答 | ✅ 已实现 |
-| 研读报告生成 | ✅ 已实现 (v3.0 结构化+可视化) |
-| 研究报告导出 | ✅ 已实现 (TXT/MD/DOCX) |
-| 多论文对比分析 | ✅ 已实现 (v3.0 表格+AI分析) |
-| 知识图谱可视化 | ✅ 已实现 |
-| 关键图表定位 | ✅ 已实现 |
-| 在线阅读器与学习笔记 | ✅ 已实现 |
-| AI 个性化研究建议 | ✅ 已实现 (v3.0) |
-| 文献推荐 | ⏳ 规划中 |
+- **v4.0** — 多Agent协作架构(消息总线+黑板)，MySQL持久化，Agent事件日志
+- **v3.0** — 结构化研读报告(雷达图+AI建议)，可视化对比表格
+- **v2.0** — 知识图谱、批注/书签/阅读进度、多维度对比
+- **v1.0** — 基础PDF解析 + RAG问答 + 报告生成

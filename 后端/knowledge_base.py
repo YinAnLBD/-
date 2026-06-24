@@ -1,10 +1,11 @@
 """
-知识库构建模块 v2.0 - 增强版：语义分块 + 元数据富化 + 质量过滤 + 混合检索
+知识库构建模块 v4.0 - MySQL持久化版：语义分块 + 元数据富化 + 质量过滤 + MySQL向量存储 + 混合检索
 """
 import os
 import json
 import hashlib
 import re
+import numpy as np
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 
@@ -159,8 +160,110 @@ class TextChunker:
         return True
 
 
+class MySQLVectorStore:
+    """MySQL向量存储：使用BGE Embedding + MySQL BLOB存储"""
+
+    _encoder = None
+    _embedding_dim = 768
+
+    @classmethod
+    def get_encoder(cls):
+        """延迟加载BGE模型（单例）"""
+        if cls._encoder is None:
+            try:
+                from sentence_transformers import SentenceTransformer
+                cls._encoder = SentenceTransformer('BAAI/bge-small-en-v1.5')
+                cls._embedding_dim = cls._encoder.get_sentence_embedding_dimension()
+                print(f"[MySQLVectorStore] BGE encoder loaded, dim={cls._embedding_dim}")
+            except ImportError:
+                cls._encoder = "fallback"
+                cls._embedding_dim = 768
+                print("[MySQLVectorStore] BGE not available, using fallback")
+        return cls._encoder
+
+    @classmethod
+    def encode_batch(cls, texts: List[str]) -> List[List[float]]:
+        """批量编码文本"""
+        encoder = cls.get_encoder()
+        if encoder == "fallback":
+            return cls._fallback_encode(texts)
+        try:
+            return encoder.encode(
+                texts, normalize_embeddings=True, show_progress_bar=False,
+            ).tolist()
+        except Exception:
+            return cls._fallback_encode(texts)
+
+    @classmethod
+    def encode_single(cls, text: str) -> List[float]:
+        return cls.encode_batch([text])[0]
+
+    @classmethod
+    def _fallback_encode(cls, texts: List[str]) -> List[List[float]]:
+        """TF-IDF风格回退编码"""
+        import math
+        vocab = {}
+        all_tokens = []
+        for text in texts:
+            words = re.findall(r'[a-zA-Z]{2,}', text.lower())
+            chinese = re.findall(r'[\u4e00-\u9fff]', text)
+            tokens = words + chinese
+            all_tokens.append(tokens)
+            for t in tokens:
+                vocab[t] = vocab.get(t, 0) + 1
+        vocab = {t: c for t, c in vocab.items() if c > 1}
+        vocab_list = list(vocab.keys())[:cls._embedding_dim]
+
+        vectors = []
+        for tokens in all_tokens:
+            vec = [0.0] * cls._embedding_dim
+            if not vocab_list:
+                vectors.append(vec)
+                continue
+            for token in tokens:
+                if token in vocab_list:
+                    idx = vocab_list.index(token) % cls._embedding_dim
+                    tf = tokens.count(token) / max(len(tokens), 1)
+                    idf = math.log(len(texts) / max(vocab.get(token, 1), 1)) + 1
+                    vec[idx] += tf * idf
+            norm = np.linalg.norm(vec) + 1e-8
+            vectors.append((np.array(vec) / norm).tolist())
+        return vectors
+
+    @classmethod
+    def search(cls, query: str, top_k: int = 5, paper_id: str = None) -> List[Dict]:
+        """MySQL向量搜索"""
+        from database import ChunkDB, cosine_similarity
+        query_vec = cls.encode_single(query)
+
+        if paper_id:
+            candidates = ChunkDB.get_by_paper(paper_id)
+        else:
+            candidates = ChunkDB.get_all_with_embeddings()
+
+        results = []
+        for doc in candidates:
+            if doc.get("vector") and len(doc["vector"]) > 0:
+                sim = cosine_similarity(query_vec, doc["vector"])
+                results.append({
+                    "text": doc.get("text", ""),
+                    "score": sim,
+                    "metadata": doc.get("metadata", {}),
+                    "paper_id": doc.get("paper_id", ""),
+                    "preview": doc.get("preview", ""),
+                })
+
+        results.sort(key=lambda x: x["score"], reverse=True)
+        return results[:top_k]
+
+    @classmethod
+    def get_stats(cls) -> Dict:
+        from database import ChunkDB
+        return {"total_chunks": ChunkDB.count(), "store_type": "MySQL"}
+
+
 class VectorStore:
-    """向量存储管理 v2.0 - FAISS + BGE Embedding + 混合回退"""
+    """向量存储管理 v4.0 - MySQL为主 + FAISS可选加速"""
 
     def __init__(self, store_dir: str = None):
         self.store_dir = store_dir or os.path.join(
@@ -171,6 +274,7 @@ class VectorStore:
         self.documents = []
         self.embedding_dim = 768
         self._encoder = None
+        self._use_mysql = True
         self.load()
 
     def _get_encoder(self):
@@ -178,7 +282,6 @@ class VectorStore:
         if self._encoder is None:
             try:
                 from sentence_transformers import SentenceTransformer
-                # BGE-small: 384维，轻量且效果好
                 self._encoder = SentenceTransformer('BAAI/bge-small-en-v1.5')
                 self.embedding_dim = self._encoder.get_sentence_embedding_dimension()
                 print(f"[VectorStore] BGE encoder loaded, dim={self.embedding_dim}")
@@ -191,7 +294,7 @@ class VectorStore:
         """将文本编码为向量"""
         encoder = self._get_encoder()
         if encoder == "fallback":
-            return self._fallback_encode(texts)
+            return MySQLVectorStore._fallback_encode(texts)
         try:
             return encoder.encode(
                 texts,
@@ -250,26 +353,25 @@ class VectorStore:
         return vectors
 
     def add_documents(self, chunks: List[Dict], paper_id: str = None):
-        """添加文档块到向量库"""
+        """添加文档块到向量库（MySQL为主 + 内存缓存 + FAISS可选）"""
         texts = [chunk["text"] for chunk in chunks]
         if not texts:
             return
 
         vectors = self._encode(texts)
 
-        import numpy as np
-        try:
-            import faiss
+        # 1. MySQL存储（主）
+        if self._use_mysql:
+            try:
+                from database import ChunkDB
+                for i, c in enumerate(chunks):
+                    c["id"] = hashlib.md5(c["text"].encode()).hexdigest()[:12]
+                ChunkDB.insert_batch(chunks, paper_id, vectors)
+            except Exception as e:
+                print(f"[VectorStore] MySQL存储失败，回退内存: {e}")
+                self._use_mysql = False
 
-            if self.index is None:
-                self.index = faiss.IndexFlatIP(self.embedding_dim)
-
-            vectors_np = np.array(vectors, dtype=np.float32)
-            self.index.add(vectors_np)
-        except ImportError:
-            pass
-
-        # 存储文档元数据
+        # 2. 内存缓存
         for i, chunk in enumerate(chunks):
             doc_entry = {
                 "id": hashlib.md5(chunk["text"].encode()).hexdigest()[:12],
@@ -280,9 +382,18 @@ class VectorStore:
                     "paper_id": paper_id,
                 },
             }
-            # 避免重复添加
             if not any(d["id"] == doc_entry["id"] for d in self.documents):
                 self.documents.append(doc_entry)
+
+        # 3. FAISS可选加速
+        try:
+            import faiss
+            if self.index is None:
+                self.index = faiss.IndexFlatIP(self.embedding_dim)
+            vectors_np = np.array(vectors, dtype=np.float32)
+            self.index.add(vectors_np)
+        except ImportError:
+            pass
 
         self._save()
 
@@ -301,7 +412,13 @@ class VectorStore:
             self.index = None
 
     def remove_paper(self, paper_id: str):
-        """删除某篇论文对应的所有向量块"""
+        """删除某篇论文对应的所有向量块（MySQL + 内存）"""
+        if self._use_mysql:
+            try:
+                from database import ChunkDB
+                ChunkDB.delete_by_paper(paper_id)
+            except Exception:
+                pass
         self.documents = [
             doc for doc in self.documents
             if doc.get("metadata", {}).get("paper_id") != paper_id
@@ -314,42 +431,62 @@ class VectorStore:
         paper_id: Optional[str] = None,
         min_score: float = 0.0,
     ) -> List[Dict]:
-        """检索最相关的文档块 (混合检索)"""
-        if paper_id:
-            candidates = self.get_paper_documents(paper_id)
-        else:
-            candidates = self.documents
+        """检索（MySQL优先，内存回退）"""
+        # 优先MySQL搜索
+        if self._use_mysql:
+            try:
+                return MySQLVectorStore.search(query, top_k, paper_id)
+            except Exception:
+                pass
 
+        # 内存回退
+        candidates = self.get_paper_documents(paper_id) if paper_id else self.documents
         if not candidates:
             return []
 
         query_vector = self._encode([query])[0]
-
-        import numpy as np
-
-        # 余弦相似度计算（统一路径）
         results = []
         qv = np.array(query_vector)
         for doc in candidates:
             vec = np.array(doc["vector"])
             cos_sim = float(np.dot(vec, qv) / (np.linalg.norm(vec) * np.linalg.norm(qv) + 1e-8))
             if cos_sim >= min_score:
-                # 附加来源信息
-                entry = {**doc, "score": cos_sim}
-                results.append(entry)
-
+                results.append({**doc, "score": cos_sim})
         results.sort(key=lambda x: x["score"], reverse=True)
         return results[:top_k]
 
     def get_paper_documents(self, paper_id: str) -> List[Dict]:
-        """获取某篇论文的所有文档块"""
+        """获取某篇论文的所有文档块（MySQL优先）"""
+        if self._use_mysql:
+            try:
+                from database import ChunkDB
+                return ChunkDB.get_by_paper(paper_id)
+            except Exception:
+                pass
         return [
             d for d in self.documents
             if d.get("metadata", {}).get("paper_id") == paper_id
         ]
 
     def get_stats(self) -> Dict:
-        """获取知识库统计信息"""
+        """获取知识库统计信息（MySQL优先，内存回退）"""
+        if self._use_mysql:
+            try:
+                from database import ChunkDB, get_conn
+                chunk_count = ChunkDB.count()
+                # 统计不重复的 paper_id
+                with get_conn() as conn:
+                    cur = conn.cursor()
+                    cur.execute("SELECT COUNT(DISTINCT paper_id) AS cnt FROM chunks")
+                    paper_count = cur.fetchone()["cnt"]
+                return {
+                    "total_chunks": chunk_count,
+                    "total_papers": paper_count,
+                    "has_faiss": self.index is not None,
+                    "has_mysql": True,
+                }
+            except Exception:
+                pass
         paper_ids = set()
         for doc in self.documents:
             pid = doc.get("metadata", {}).get("paper_id")
@@ -359,6 +496,7 @@ class VectorStore:
             "total_chunks": len(self.documents),
             "total_papers": len(paper_ids),
             "has_faiss": self.index is not None,
+            "has_mysql": self._use_mysql,
         }
 
     def _save(self):

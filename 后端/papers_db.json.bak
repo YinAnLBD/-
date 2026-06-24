@@ -1,0 +1,71 @@
+[
+  {
+    "id": "09009b5d",
+    "title": "（5）Murphy C K——Combining belief functions when evidence conflicts",
+    "filename": "09009b5d_（5）Murphy C K——Combining belief functions when evidence conflicts.pdf",
+    "original_filename": "（5）Murphy C K——Combining belief functions when evidence conflicts.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-24T15:04:34",
+    "file_size": 1253649,
+    "tags": [],
+    "total_pages": 9,
+    "favorite": 0,
+    "note": "",
+    "created_at": "2026-06-24T15:04:34",
+    "updated_at": "2026-06-24T15:04:34",
+    "metadata": {
+      "title": "Accepted 6 December 1999",
+      "authors": "Abstract",
+      "affiliation": "practitioners and researchers. Others have provided examples of counter-intuitive results produced by Dempster’s rule for",
+      "abstract": "The use of belief functions to represent and to manipulate uncertainty in expert systems has been advocated by some practitioners and researchers. Others have provided examples of counter-intuitive results produced by Dempster’s rule for combining belief functions and have proposed several alternatives to this rule. This paper presents another problem, the failure to balance multiple evidence, then illustrates the proposed solutions and describes their limitations. Of the proposed methods, averaging best solves the normalization problems, but it does not offer convergence toward certainty, nor a probabilistic basis. To achieve convergence, this research suggests incorporating average belief into the combining rule. q 2000 Elsevier Science B.V. All rights reserved.",
+      "keywords": "Belief functions; Expert systems; Decision analysis; Uncertain reasoning; Dempster–Shafer theory, 1. Introduction",
+      "doi": ""
+    }
+  },
+  {
+    "id": "13047afd",
+    "title": "（4）Haenni R_Are alternatives to Dempster's rule of combination real alternatives Comments on About the belief function combination and the conflict management problem",
+    "filename": "13047afd_（4）Haenni R_Are alternatives to Dempster's rule of combination real alternatives Comments on About the belief function combination and the conflict management problem.pdf",
+    "original_filename": "（4）Haenni R_Are alternatives to Dempster's rule of combination real alternatives Comments on About the belief function combination and the conflict management problem.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-24T15:03:24",
+    "file_size": 56969,
+    "tags": [],
+    "total_pages": 3,
+    "favorite": 0,
+    "note": "",
+    "created_at": "2026-06-24T15:03:23",
+    "updated_at": "2026-06-24T15:16:42",
+    "metadata": {
+      "doi": "",
+      "title": "conﬂict management problem’’––Lefevre et al",
+      "authors": "Rolf Haenni",
+      "abstract": "[3] P.P. Shenoy, Binary join trees for computing marginals in the\nShenoy–Shafer architecture, International Journal of Approxi-\nmate Reasoning 17 (2–3) (1997) 239–263.\n[4] P.P. Shenoy, J. Kohlas, Computation in valuation algebras, in: D.\nGabbay, P. Smets (Eds.), Handbook of Defeasible Reasoning and\nUncertainty Management Systems, Volume 5: Algorithms for\nUncertainty and Defeasible Reasoning, Kluwer Academic Pub-\nlishers, Dordrecht, 2000, pp. 5–39.\n[5] J. Kohlas, Valuation Algebras: Generic Architecture for Reason-\ning (for the manuscript contact the author). Available from\n<juerg.kohlas@unifr.ch>, in press.\n[6] E. Lefevre, O. Colot, P. Vannoorenberghe, D. de Brucq, Contri-\nbution des mesures d’information \u0001a la mod\u0002elisation cr\u0002eibiliste\nde connaissances, Revue Traitement du Signal 17 (2) (2000) 87–97.\n[7] S. Fabre, A. Appriou, X. Briottet, Presentation and description\nof two classiﬁcation methods using data fusion based on sensor\nmanagement, Information Fusion 2 (2000) 49–71.\n[8] P. Smets, The combination of evidence in the transferable belief\nmodel, IEEE Transactions on Pattern Analysis and Machine\nIntelligence 12 (5) (1990) 447–458.\n[9] J. Kohlas, P. Monney, A Mathematical Theory of Hints. An\nApproach to the Dempster–Shafer Theory of Evidence, Vol. 425\nof Lecture Notes in Economics and Mathematical Systems,\nSpringer, Berlin, 1995.\n[10] R. Haenni, Propositional argumentation systems and symbolic\nevidence theory, Ph.D. thesis, Institute of Informatics, University\nof Fribourg, 1996.\n[11] R. Haenni, J. Kohlas, N. Lehmann, Probabilistic argumentation\nsystems, in: J. Kohlas, S. Moral (Eds.), Handbook of Defeasible\nReasoning and Uncertainty Management Systems, Volume 5:\nAlgorithms for Uncertainty and Defeasible Reasoning, Kluwer,\nDordrecht, 2000.\n[12] R. Haenni, Cost-bounded argumentation, International Journal\nof Approximate Reasoning 26 (2) (2001) 101–127.\n[13] R. Haenni, N. Lehmann, Probabilistic argumentation systems: a\nnew perspective on Dempster–Shafer theory, Int",
+      "keywords": "",
+      "affiliation": "Department of Computer Science, University of California, Los Angeles, CA 90095, USA"
+    }
+  },
+  {
+    "id": "20e70fa3",
+    "title": "（3）E.lefevre——Belief function combination and conflict management",
+    "filename": "20e70fa3_（3）E.lefevre——Belief function combination and conflict management.pdf",
+    "original_filename": "（3）E.lefevre——Belief function combination and conflict management.pdf",
+    "status": "已解析",
+    "upload_time": "2026-06-24T15:02:23",
+    "file_size": 3652668,
+    "tags": [],
+    "total_pages": 14,
+    "favorite": 0,
+    "note": "",
+    "created_at": "2026-06-24T15:02:23",
+    "updated_at": "2026-06-24T15:14:36",
+    "metadata": {
+      "doi": "",
+      "title": "Received 19 February 2001; received in revised form 11 November 2001; accepted 14 November 2001",
+      "authors": "Abstract",
+      "abstract": "Within the framework of evidence theory, data fusion consists in obtaining a single belief function by the combination of several belief functions resulting from distinct information sources. The most popular rule of combination, called Dempster’s rule of combination (or the orthogonal sum), has several interesting mathematical properties such as commutativity or associativity. However, combining belief functions with this operator implies normalizing the results by scaling them proportionally to the conﬂicting mass in order to keep some basic properties. Although this normalization seems logical, several authors have criticized it and some have proposed other solutions. In particular, Dempster’s combination operator is a poor solution for the management of the conﬂict between the various information sources at the normalization step. Conﬂict management is a major problem especially during the fusion of many information sources. Indeed, the conﬂict increases with the number of information sources. That is why a strategy for re-assigning the conﬂicting mass is essential. In this paper, we deﬁne a formalism to describe a family of combination operators. So, we propose to develop a generic framework in order to unify several classical rules of combination. We also propose other combination rules allowing an arbitrary or adapted assignment of the conﬂicting mass to subsets. \u0001 2002 Elsevier Science B.V. All rights reserved.",
+      "keywords": "Data fusion; Evidence theory; Rules of combination; Conﬂict, 1. Introduction",
+      "affiliation": "a Laboratoire Perception Syst\u0001emes Information (PSI), UPRES EA 2120, Universit\u0002e & INSA de Rouen, Place Emile Blondel,"
+    }
+  }
+]

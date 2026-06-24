@@ -1,6 +1,6 @@
 """
 科研文献智能解析与知识服务系统 - 后端主服务
-FastAPI + PDF解析 + RAG问答 + Agent工作流
+FastAPI + PDF解析 + RAG问答 + 多Agent协作 + MySQL持久化
 """
 import os
 import re
@@ -10,12 +10,28 @@ import shutil
 from datetime import datetime
 from typing import List, Optional
 
+# ===== 环境变量加载（从.env文件，无明文密码） =====
+def _load_env():
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if os.path.exists(env_path):
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                key, val = key.strip(), val.strip()
+                if key not in os.environ:
+                    os.environ[key] = val
+
+_load_env()
+
 # ===== DeepSeek API 配置 =====
 os.environ.setdefault("OPENAI_API_KEY", "sk-a3fed2539bf94bc99abc4742d858118e")
 os.environ.setdefault("OPENAI_API_BASE", "https://api.deepseek.com")
 os.environ.setdefault("LLM_MODEL", "deepseek-chat")
 
-from fastapi import FastAPI, File, UploadFile, HTTPException, Query
+from fastapi import FastAPI, File, UploadFile, HTTPException, Query, Depends
 from fastapi import Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
@@ -26,11 +42,19 @@ from knowledge_base import vector_store, TextChunker
 from rag_engine import rag_engine
 from agent_workflow import orchestrator
 from knowledge_graph import knowledge_graph
+from database import (
+    init_db, PaperDB, ExtractedInfoDB, ReportDB, AgentEventDB,
+    ChunkDB, KGDB, UserDB,
+)
+from auth import (
+    hash_password, verify_password, create_token, verify_token,
+    get_current_user, require_admin,
+)
 
 app = FastAPI(
     title="科研文献智能解析与知识服务系统",
-    description="支持论文PDF上传、智能解析、RAG问答与研读报告生成",
-    version="2.0.0",
+    description="支持论文PDF上传、智能解析、RAG问答、多Agent协作与研读报告生成",
+    version="4.0.0",
 )
 
 app.add_middleware(
@@ -51,20 +75,77 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(PARSED_DIR, exist_ok=True)
 os.makedirs(VECTOR_DIR, exist_ok=True)
 
-# 论文数据库（内存 + JSON持久化）
+# 论文数据库（MySQL为主 + JSON兜底）
 PAPERS_DB_PATH = os.path.join(BASE_DIR, "papers_db.json")
+
+# 启动时初始化MySQL
+try:
+    init_db()
+    print("[Main] MySQL数据库初始化成功")
+except Exception as e:
+    print(f"[Main] MySQL初始化失败（回退JSON）: {e}")
 
 
 def load_papers_db() -> list:
-    if os.path.exists(PAPERS_DB_PATH):
-        with open(PAPERS_DB_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    """加载论文列表（MySQL优先，JSON兜底并合并）"""
+    mysql_papers = []
+    json_papers = []
+    mysql_ok = False
 
+    try:
+        mysql_papers = PaperDB.list_all()
+        mysql_ok = True
+    except Exception as e:
+        print(f"[Main] MySQL查询失败: {e}")
+
+    if os.path.exists(PAPERS_DB_PATH):
+        try:
+            with open(PAPERS_DB_PATH, "r", encoding="utf-8") as f:
+                json_papers = json.load(f)
+        except Exception as e:
+            print(f"[Main] JSON文件损坏，重建中: {e}")
+            # 从MySQL重建JSON
+            if mysql_ok and mysql_papers:
+                save_papers_db(mysql_papers)
+
+    # 合并：MySQL为主，JSON补充MySQL中不存在的paper
+    if mysql_ok:
+        mysql_ids = {p["id"] for p in mysql_papers}
+        for p in json_papers:
+            if p["id"] not in mysql_ids:
+                mysql_papers.append(p)
+                # 尝试同步到MySQL
+                try:
+                    PaperDB.insert(p)
+                except Exception:
+                    pass
+        return mysql_papers
+    else:
+        return json_papers
+
+
+def _json_serializer(obj):
+    """处理datetime等不可序列化类型"""
+    from datetime import datetime, date as date_type
+    if isinstance(obj, (datetime, date_type)):
+        return obj.isoformat()
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 def save_papers_db(papers: list):
-    with open(PAPERS_DB_PATH, "w", encoding="utf-8") as f:
-        json.dump(papers, f, ensure_ascii=False, indent=2)
+    """保存论文列表（JSON兜底，原子写入防损坏）"""
+    tmp_path = PAPERS_DB_PATH + ".tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(papers, f, ensure_ascii=False, indent=2, default=_json_serializer)
+        os.replace(tmp_path, PAPERS_DB_PATH)  # 原子替换
+    except Exception as e:
+        print(f"[Main] JSON写入失败: {e}")
+        # 清理残留临时文件
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
 
 
 # ===== 数据模型 =====
@@ -127,6 +208,27 @@ class LearningNoteRequest(BaseModel):
     tags: List[str] = []
 
 
+# ===== 认证数据模型 =====
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+    role: str = "researcher"  # 仅管理员可设为 admin
+    email: str = ""
+    display_name: str = ""
+
+
+class UserUpdateRequest(BaseModel):
+    role: Optional[str] = None
+    email: Optional[str] = None
+    display_name: Optional[str] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = None
+
 
 # ===== 根路由：返回前端页面 =====
 @app.get("/")
@@ -136,6 +238,172 @@ async def root():
     if os.path.exists(frontend_path):
         return FileResponse(frontend_path)
     return JSONResponse({"message": "科研文献智能解析系统 API", "docs": "/docs", "health": "/health"})
+
+
+@app.get("/login.html")
+async def login_page():
+    """返回登录页面"""
+    login_path = os.path.join(os.path.dirname(BASE_DIR), "前端", "login.html")
+    if os.path.exists(login_path):
+        return FileResponse(login_path)
+    return JSONResponse({"message": "登录页面未找到"}, status_code=404)
+
+
+# ===== 认证路由 =====
+@app.post("/auth/login")
+async def login(request: LoginRequest):
+    """用户登录，返回 JWT 令牌"""
+    user = UserDB.get_by_username(request.username)
+    if not user:
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+    if not verify_password(request.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+
+    token = create_token({
+        "user_id": user["id"],
+        "username": user["username"],
+        "role": user["role"],
+    })
+    return {
+        "status": "success",
+        "token": token,
+        "user": {
+            "user_id": user["id"],
+            "username": user["username"],
+            "role": user["role"],
+            "display_name": user.get("display_name", user["username"]),
+            "email": user.get("email", ""),
+        },
+    }
+
+
+@app.post("/auth/register")
+async def register(request: RegisterRequest, current_user: dict = Depends(require_admin)):
+    """注册新用户（仅管理员可操作）"""
+    # 检查用户名是否已存在
+    existing = UserDB.get_by_username(request.username)
+    if existing:
+        raise HTTPException(status_code=400, detail="用户名已存在")
+
+    if len(request.password) < 6:
+        raise HTTPException(status_code=400, detail="密码长度不能少于6位")
+
+    user_id = UserDB.create(
+        username=request.username,
+        password_hash=hash_password(request.password),
+        role=request.role if request.role in ("admin", "researcher") else "researcher",
+        email=request.email,
+        display_name=request.display_name or request.username,
+    )
+    return {
+        "status": "success",
+        "user_id": user_id,
+        "message": f"用户 {request.username} 创建成功",
+    }
+
+
+@app.get("/auth/me")
+async def get_me(user: dict = Depends(get_current_user)):
+    """获取当前登录用户信息"""
+    return {"status": "success", "user": user}
+
+
+# ===== 管理员路由 =====
+@app.get("/admin/users")
+async def list_users(admin: dict = Depends(require_admin)):
+    """获取所有用户列表"""
+    users = UserDB.list_all()
+    return {"status": "success", "users": users, "total": len(users)}
+
+
+@app.put("/admin/users/{user_id}")
+async def update_user(user_id: int, request: UserUpdateRequest, admin: dict = Depends(require_admin)):
+    """修改用户信息"""
+    target = UserDB.get_by_id(user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    if target["role"] == "admin" and admin["user_id"] == user_id:
+        if request.role and request.role != "admin":
+            raise HTTPException(status_code=400, detail="不能取消自己的管理员权限")
+
+    fields = {}
+    if request.role is not None:
+        fields["role"] = request.role
+    if request.email is not None:
+        fields["email"] = request.email
+    if request.display_name is not None:
+        fields["display_name"] = request.display_name
+    if request.is_active is not None:
+        fields["is_active"] = int(request.is_active)
+    if request.password:
+        fields["password_hash"] = hash_password(request.password)
+
+    UserDB.update(user_id, fields)
+    return {"status": "success", "message": "用户信息已更新"}
+
+
+@app.delete("/admin/users/{user_id}")
+async def delete_user(user_id: int, admin: dict = Depends(require_admin)):
+    """删除用户"""
+    target = UserDB.get_by_id(user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    if admin["user_id"] == user_id:
+        raise HTTPException(status_code=400, detail="不能删除自己")
+
+    UserDB.delete(user_id)
+    return {"status": "success", "message": f"用户 {target['username']} 已删除"}
+
+
+@app.get("/admin/data/export")
+async def export_data(
+    paper_id: Optional[str] = Query(None),
+    format: str = Query("json", pattern="^(json|csv)$"),
+    admin: dict = Depends(require_admin),
+):
+    """管理员导出用户数据"""
+    if paper_id:
+        # 导出单篇论文全量数据
+        data = {}
+        paper = PaperDB.get(paper_id)
+        if not paper:
+            raise HTTPException(status_code=404, detail="论文不存在")
+        data["paper"] = paper
+        data["extracted_info"] = ExtractedInfoDB.get(paper_id)
+        data["report"] = ReportDB.get(paper_id)
+        # chunks 太大，只取 preview
+        chunks = ChunkDB.get_by_paper(paper_id)
+        data["chunks_preview"] = [{"preview": c.get("preview", ""), "section": c.get("section", "")} for c in chunks]
+        data["chunks_count"] = len(chunks)
+        return {"status": "success", "paper_id": paper_id, "data": data}
+
+    # 导出全部论文统计
+    papers_info = []
+    for p in PaperDB.list_all():
+        papers_info.append({
+            "id": p["id"],
+            "title": p["title"],
+            "status": p["status"],
+            "upload_time": str(p.get("upload_time", "")),
+            "file_size": p.get("file_size", 0),
+            "has_extracted": ExtractedInfoDB.get(p["id"]) is not None,
+            "has_report": ReportDB.get(p["id"]) is not None,
+        })
+
+    if format == "csv":
+        import io
+        csv_buf = io.StringIO()
+        csv_buf.write("id,title,status,upload_time,file_size,has_extracted,has_report\n")
+        for p in papers_info:
+            csv_buf.write(f'{p["id"]},{p["title"]},{p["status"]},{p["upload_time"]},{p["file_size"]},{p["has_extracted"]},{p["has_report"]}\n')
+        from fastapi.responses import Response
+        return Response(
+            content=csv_buf.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=research_data_export.csv"},
+        )
+
+    return {"status": "success", "papers": papers_info, "total_users": UserDB.count(), "total_papers": len(papers_info)}
 
 
 # ===== 论文上传与管理 =====
@@ -173,6 +441,12 @@ async def upload_pdf(file: UploadFile = File(...)):
 
     papers.append(paper_entry)
     save_papers_db(papers)
+
+    # 同步写入MySQL
+    try:
+        PaperDB.insert(paper_entry)
+    except Exception as e:
+        print(f"[Upload] MySQL写入失败: {e}")
 
     return {
         "status": "success",
@@ -216,26 +490,66 @@ async def get_document_detail(paper_id: str):
 
 @app.delete("/documents/{paper_id}")
 async def delete_document(paper_id: str):
-    """删除论文"""
-    papers = load_papers_db()
-    for i, p in enumerate(papers):
-        if p["id"] == paper_id:
-            # 删除文件
-            file_path = os.path.join(UPLOAD_DIR, p["filename"])
-            if os.path.exists(file_path):
-                os.remove(file_path)
-            # 删除解析结果
-            parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-            if os.path.exists(parsed_path):
-                os.remove(parsed_path)
-            # 删除相关向量块
-            vector_store.remove_paper(paper_id)
-            # 从知识图谱中移除
-            knowledge_graph.remove_paper(paper_id)
-            papers.pop(i)
-            save_papers_db(papers)
-            return {"status": "success", "message": "删除成功"}
-    raise HTTPException(status_code=404, detail="论文不存在")
+    """删除论文（MySQL为主，JSON同步）"""
+    # 1. 先查MySQL确认论文存在（避免JSON/MySQL不同步导致误判）
+    paper = None
+    try:
+        paper = PaperDB.get(paper_id)
+    except Exception:
+        pass
+
+    # 2. 从JSON兜底查找
+    if not paper:
+        papers = load_papers_db()
+        for p in papers:
+            if p["id"] == paper_id:
+                paper = p
+                break
+
+    if not paper:
+        raise HTTPException(status_code=404, detail="论文不存在")
+
+    filename = paper.get("filename", "")
+    errors = []
+
+    # 3. 先删MySQL（保证主数据源一致性）
+    try:
+        PaperDB.delete(paper_id)
+    except Exception as e:
+        errors.append(f"MySQL: {e}")
+
+    # 4. 清理文件 (best-effort)
+    for fpath in [
+        os.path.join(UPLOAD_DIR, filename),
+        os.path.join(PARSED_DIR, f"{paper_id}.json"),
+    ]:
+        try:
+            if os.path.exists(fpath):
+                os.remove(fpath)
+        except Exception as e:
+            errors.append(f"文件删除失败 {fpath}: {e}")
+
+    # 5. 清理向量和知识图谱
+    try:
+        vector_store.remove_paper(paper_id)
+    except Exception as e:
+        errors.append(f"向量: {e}")
+    try:
+        knowledge_graph.remove_paper(paper_id)
+    except Exception as e:
+        errors.append(f"图谱: {e}")
+
+    # 6. 更新JSON（从列表移除该论文）
+    try:
+        papers = load_papers_db()
+        papers = [p for p in papers if p["id"] != paper_id]
+        save_papers_db(papers)
+    except Exception as e:
+        errors.append(f"JSON: {e}")
+
+    if errors:
+        return {"status": "warning", "message": "删除完成，部分清理异常", "errors": errors}
+    return {"status": "success", "message": "删除成功"}
 
 
 @app.patch("/documents/{paper_id}/tags")
@@ -246,6 +560,10 @@ async def update_document_tags(paper_id: str, request: TagsRequest):
         if p["id"] == paper_id:
             p["tags"] = request.tags
             save_papers_db(papers)
+            try:
+                PaperDB.update(paper_id, {"tags": request.tags})
+            except Exception:
+                pass
             return {
                 "status": "success",
                 "paper_id": paper_id,
@@ -469,6 +787,25 @@ async def parse_paper(paper_id: str):
         paper["total_pages"] = result["parse_result"].get("total_pages")
         paper["metadata"] = result["parse_result"].get("metadata", {})
         save_papers_db(papers)
+
+        # 同步更新MySQL（关键操作，失败时记录日志但不阻塞响应）
+        try:
+            PaperDB.update(paper_id, {
+                "status": "已解析",
+                "total_pages": result["parse_result"].get("total_pages"),
+                "metadata": result["parse_result"].get("metadata", {}),
+            })
+        except Exception as e:
+            print(f"[Parse] PaperDB.update 失败: {e}")
+        try:
+            ExtractedInfoDB.save(paper_id, result.get("extracted_info", {}))
+        except Exception as e:
+            print(f"[Parse] ExtractedInfoDB.save 失败: {e}")
+        if "report" in result:
+            try:
+                ReportDB.save(paper_id, result["report"])
+            except Exception as e:
+                print(f"[Parse] ReportDB.save 失败: {e}")
 
         # 保存解析结果
         parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
@@ -759,10 +1096,11 @@ def _export_docx(paper_id: str, title: str, report, parsed_result: dict):
 @app.get("/knowledge-base/stats")
 async def get_kb_stats():
     """获取知识库统计信息"""
+    stats = vector_store.get_stats()
     return {
-        "total_chunks": len(vector_store.documents),
+        "total_chunks": stats.get("total_chunks", 0),
         "total_papers": len(load_papers_db()),
-        "store_type": "FAISS" if vector_store.index is not None else "memory",
+        "store_type": "MySQL" if stats.get("has_mysql") else ("FAISS" if stats.get("has_faiss") else "memory"),
     }
 
 
@@ -827,6 +1165,25 @@ async def get_paper_figures(paper_id: str):
         "total_figures": len(figures),
         "figures": figures,
     }
+
+
+# ===== Agent协作日志 =====
+@app.get("/agent/history/{paper_id}")
+async def get_agent_history(paper_id: str):
+    """获取多Agent协作历史（消息总线+事件日志）"""
+    events = orchestrator.get_agent_history(paper_id)
+    bus = orchestrator.buses.get(paper_id)
+    messages = bus.get_history(30) if bus else []
+    return {
+        "paper_id": paper_id,
+        "events": events,
+        "messages": messages,
+    }
+
+@app.get("/agent/stats")
+async def get_agent_stats():
+    """获取编排器全局统计"""
+    return orchestrator.get_orchestration_stats()
 
 
 # ===== 知识图谱 =====
@@ -1180,11 +1537,19 @@ async def get_paper_citations(paper_id: str):
 @app.get("/health")
 async def health_check():
     """健康检查"""
+    mysql_ok = False
+    try:
+        init_db()
+        mysql_ok = True
+    except Exception:
+        pass
     return {
         "status": "running",
-        "version": "2.0.0",
+        "version": "4.0.0",
         "papers_count": len(load_papers_db()),
-        "kb_chunks": len(vector_store.documents),
+        "kb_chunks": vector_store.get_stats().get("total_chunks", len(vector_store.documents)),
+        "mysql": "connected" if mysql_ok else "unavailable",
+        "agent_sessions": len(orchestrator.buses),
     }
 
 

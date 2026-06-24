@@ -53,6 +53,27 @@
         }
         .header-text h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
         .header-text p { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+        .header-right {
+            margin-left: auto; display: flex; align-items: center; gap: 12px;
+        }
+        .user-badge {
+            display: flex; align-items: center; gap: 8px;
+            padding: 6px 14px; border-radius: 20px;
+            background: rgba(64,158,255,0.08); font-size: 13px; font-weight: 600;
+            color: var(--primary);
+        }
+        .user-badge.admin { background: rgba(230,162,60,0.12); color: #b88230; }
+        .user-badge .user-role {
+            font-size: 10px; padding: 1px 8px; border-radius: 8px;
+            background: rgba(64,158,255,0.15); text-transform: uppercase;
+        }
+        .user-badge.admin .user-role { background: rgba(230,162,60,0.2); }
+        .btn-logout {
+            padding: 6px 14px; border-radius: 10px; border: 1px solid rgba(245,108,108,0.3);
+            background: white; color: var(--danger); font-size: 12px; font-weight: 600;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .btn-logout:hover { background: rgba(245,108,108,0.06); }
 
         .tab-nav {
             display: flex; gap: 0; padding: 0 40px;
@@ -417,6 +438,54 @@
             font-weight: 700; margin-bottom: 10px; color: var(--primary);
             display: flex; align-items: center; gap: 6px;
         }
+        /* ===== 管理员面板 ===== */
+        .admin-table-wrap {
+            overflow-x: auto; border: 1px solid var(--border); border-radius: 14px;
+            background: white; margin-bottom: 20px;
+        }
+        .admin-table {
+            width: 100%; border-collapse: collapse; font-size: 13px;
+        }
+        .admin-table th {
+            background: linear-gradient(135deg, rgba(230,162,60,0.08), rgba(230,162,60,0.03));
+            padding: 12px 16px; text-align: left; font-weight: 700; font-size: 12px;
+            border-bottom: 2px solid rgba(230,162,60,0.2);
+        }
+        .admin-table td {
+            padding: 10px 16px; border-bottom: 1px solid rgba(0,0,0,0.04);
+        }
+        .admin-table .role-tag {
+            display: inline-block; padding: 2px 10px; border-radius: 10px;
+            font-size: 11px; font-weight: 600;
+        }
+        .admin-table .role-tag.admin { background: rgba(230,162,60,0.12); color: #b88230; }
+        .admin-table .role-tag.researcher { background: rgba(64,158,255,0.08); color: var(--primary); }
+        .admin-form-card {
+            background: white; border: 1px solid var(--border); border-radius: 16px;
+            padding: 24px; margin-bottom: 20px;
+        }
+        .admin-form-card h4 { font-size: 16px; font-weight: 700; margin-bottom: 16px; }
+        .admin-form-row {
+            display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;
+        }
+        .admin-form-row .field {
+            flex: 1; min-width: 130px;
+        }
+        .admin-form-row .field label {
+            display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px;
+            color: var(--text-secondary);
+        }
+        .admin-form-row .field input, .admin-form-row .field select {
+            width: 100%; padding: 10px 14px; border-radius: 10px;
+            border: 1px solid var(--border); font-size: 13px; outline: none;
+            background: white;
+        }
+        .admin-form-row .field input:focus, .admin-form-row .field select:focus {
+            border-color: var(--primary);
+        }
+        .admin-export-section {
+            display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+        }
 
         .modal-overlay {
             position: fixed; inset: 0; background: rgba(0,0,0,0.4);
@@ -583,7 +652,22 @@
         <div class="header-icon"><i class="fas fa-flask"></i></div>
         <div class="header-text">
             <h1>科研文献智能解析与知识服务系统</h1>
-            <p><i class="far fa-file-pdf"></i> 上传 PDF 论文，自动解析、问答、生成研读报告</p>
+            <p><i class="far fa-file-pdf"></i> v4.0 · 多Agent协作 · MySQL持久化 · PDF解析+问答+研读报告</p>
+        </div>
+        <div class="header-right" v-if="currentUser">
+            <div class="user-badge" :class="currentUser.role">
+                <i class="fas fa-user-circle"></i>
+                {{ currentUser.display_name || currentUser.username }}
+                <span class="user-role">{{ currentUser.role === 'admin' ? '管理员' : '科研人员' }}</span>
+            </div>
+            <button class="btn-logout" @click="handleLogout">
+                <i class="fas fa-sign-out-alt"></i> 退出
+            </button>
+        </div>
+        <div class="header-right" v-else>
+            <button class="btn btn-primary btn-sm" onclick="location.href='/login.html'">
+                <i class="fas fa-sign-in-alt"></i> 登录
+            </button>
         </div>
     </div>
 
@@ -606,6 +690,9 @@
         </button>
         <button class="tab-btn" :class="{active: activeTab==='reader'}" @click="switchTab('reader')">
             <i class="fas fa-book-open"></i> 在线阅读
+        </button>
+        <button v-if="currentUser && currentUser.role === 'admin'" class="tab-btn" :class="{active: activeTab==='admin'}" @click="switchTab('admin')">
+            <i class="fas fa-cog"></i> 系统管理
         </button>
     </div>
 
@@ -1219,6 +1306,132 @@
         </div>
     </div>
 
+    <!-- ============ Tab: 系统管理（仅管理员） ============ -->
+    <div class="tab-content" v-show="activeTab==='admin'" v-if="currentUser && currentUser.role === 'admin'">
+        <!-- 用户管理 -->
+        <div class="section-bar"><h2><i class="fas fa-users-cog"></i> 用户管理</h2></div>
+
+        <!-- 新增用户表单 -->
+        <div class="admin-form-card">
+            <h4><i class="fas fa-user-plus"></i> 创建新用户</h4>
+            <div class="admin-form-row">
+                <div class="field"><label>用户名 *</label><input v-model="adminNewUser.username" placeholder="用户名"></div>
+                <div class="field"><label>密码 *</label><input v-model="adminNewUser.password" type="password" placeholder="至少6位"></div>
+                <div class="field"><label>角色</label>
+                    <select v-model="adminNewUser.role">
+                        <option value="researcher">科研人员</option>
+                        <option value="admin">管理员</option>
+                    </select>
+                </div>
+                <div class="field"><label>显示名称</label><input v-model="adminNewUser.display_name" placeholder="可选"></div>
+                <div class="field"><label>邮箱</label><input v-model="adminNewUser.email" placeholder="可选"></div>
+                <div class="field" style="flex:0 0 auto; align-self:flex-end">
+                    <button class="btn btn-primary btn-sm" @click="adminCreateUser" :disabled="adminLoading">
+                        <i class="fas fa-plus"></i> 创建
+                    </button>
+                </div>
+            </div>
+            <div v-if="adminMsg" class="msg" :class="adminMsgType" style="margin-top:12px">{{ adminMsg }}</div>
+        </div>
+
+        <!-- 用户列表 -->
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>ID</th><th>用户名</th><th>显示名称</th><th>角色</th><th>邮箱</th><th>状态</th><th>注册时间</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="u in adminUsers" :key="u.id">
+                        <td>{{ u.id }}</td>
+                        <td><strong>{{ u.username }}</strong></td>
+                        <td>{{ u.display_name }}</td>
+                        <td><span class="role-tag" :class="u.role">{{ u.role === 'admin' ? '管理员' : '科研人员' }}</span></td>
+                        <td>{{ u.email || '-' }}</td>
+                        <td>
+                            <span :style="{color: u.is_active ? '#67c23a' : '#f56c6c', fontWeight:600}">
+                                {{ u.is_active ? '正常' : '已禁用' }}
+                            </span>
+                        </td>
+                        <td style="font-size:11px">{{ formatTime(u.created_at) }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline" @click="adminEditUser(u)" title="编辑">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-danger" @click="adminDeleteUser(u)" title="删除"
+                                    v-if="u.id !== currentUser.user_id">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 编辑用户弹窗 -->
+        <div class="modal-overlay" v-if="adminEditModal.show" @click.self="adminEditModal.show=false">
+            <div class="modal">
+                <button class="modal-close" @click="adminEditModal.show=false">&times;</button>
+                <h3><i class="fas fa-user-edit"></i> 编辑用户 - {{ adminEditModal.user.username }}</h3>
+                <div class="field"><label>角色</label>
+                    <select v-model="adminEditModal.fields.role" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border)">
+                        <option value="researcher">科研人员</option>
+                        <option value="admin">管理员</option>
+                    </select>
+                </div>
+                <div class="field"><label>显示名称</label>
+                    <input v-model="adminEditModal.fields.display_name" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border)">
+                </div>
+                <div class="field"><label>邮箱</label>
+                    <input v-model="adminEditModal.fields.email" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border)">
+                </div>
+                <div class="field"><label>状态</label>
+                    <select v-model="adminEditModal.fields.is_active" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border)">
+                        <option :value="true">正常</option>
+                        <option :value="false">禁用</option>
+                    </select>
+                </div>
+                <div class="field"><label>新密码（留空不修改）</label>
+                    <input v-model="adminEditModal.fields.password" type="password" placeholder="留空则不改密码" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border)">
+                </div>
+                <div style="display:flex;gap:10px;margin-top:20px">
+                    <button class="btn btn-primary" @click="adminSaveUser" style="flex:1">保存</button>
+                    <button class="btn btn-outline" @click="adminEditModal.show=false" style="flex:1">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 数据导出 -->
+        <div class="section-bar" style="margin-top:28px"><h2><i class="fas fa-download"></i> 数据查询导出</h2></div>
+        <div class="admin-form-card">
+            <div class="admin-export-section">
+                <div class="field" style="flex:1;min-width:200px">
+                    <label>选择论文（留空导出全部）</label>
+                    <select v-model="adminExportPaperId" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);font-size:13px">
+                        <option value="">全部论文概览</option>
+                        <option v-for="doc in documents" :key="doc.id" :value="doc.id">{{ doc.title }}</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>格式</label>
+                    <select v-model="adminExportFormat" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);font-size:13px">
+                        <option value="json">JSON</option>
+                        <option value="csv">CSV</option>
+                    </select>
+                </div>
+                <div class="field" style="flex:0 0 auto;align-self:flex-end">
+                    <button class="btn btn-primary" @click="adminExportData" :disabled="adminLoading">
+                        <i class="fas fa-download"></i> 导出
+                    </button>
+                </div>
+            </div>
+            <div v-if="adminExportResult" style="margin-top:16px;background:rgba(255,255,255,0.7);border-radius:12px;padding:16px;max-height:400px;overflow-y:auto;font-family:monospace;font-size:12px;white-space:pre-wrap">
+                {{ adminExportResult }}
+            </div>
+        </div>
+    </div>
+
     <!-- ============ 论文详情弹窗 ============ -->
     <div class="modal-overlay" v-if="showModal" @click.self="showModal=false">
         <div class="modal">
@@ -1335,6 +1548,41 @@ createApp({
         const graphData = ref(null);
         const graphLoading = ref(false);
         let graphChart = null;
+
+        // ------ Auth ------
+        const currentUser = ref(null);
+        const authToken = ref('');
+
+        const initAuth = () => {
+            const saved = localStorage.getItem('token');
+            const savedUser = localStorage.getItem('user');
+            if (saved && savedUser) {
+                authToken.value = saved;
+                currentUser.value = JSON.parse(savedUser);
+                // 设置 axios 默认 header
+                axios.defaults.headers.common['Authorization'] = 'Bearer ' + saved;
+            }
+        };
+
+        const handleLogout = () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            currentUser.value = null;
+            authToken.value = '';
+            delete axios.defaults.headers.common['Authorization'];
+            window.location.href = '/login.html';
+        };
+
+        // ------ Admin ------
+        const adminUsers = ref([]);
+        const adminLoading = ref(false);
+        const adminMsg = ref('');
+        const adminMsgType = ref('info');
+        const adminNewUser = reactive({ username: '', password: '', role: 'researcher', display_name: '', email: '' });
+        const adminEditModal = reactive({ show: false, user: {}, fields: {} });
+        const adminExportPaperId = ref('');
+        const adminExportFormat = ref('json');
+        const adminExportResult = ref('');
 
         // Detail Modal
         const showModal = ref(false);
@@ -1632,6 +1880,9 @@ createApp({
             if (tab === 'reader' && readerPaperId.value && !readerLoaded.value) {
                 openReader();
             }
+            if (tab === 'admin') {
+                adminFetchUsers();
+            }
         };
 
         const rebuildKB = async () => {
@@ -1787,6 +2038,102 @@ createApp({
                     }
                 }
             });
+        };
+
+        // ------ 管理员方法 ------
+        const adminFetchUsers = async () => {
+            try {
+                const res = await axios.get(`${API}/admin/users`);
+                adminUsers.value = res.data.users || [];
+            } catch(e) { /* noop */ }
+        };
+
+        const adminCreateUser = async () => {
+            const u = adminNewUser;
+            if (!u.username || !u.password) {
+                adminMsg.value = '用户名和密码不能为空'; adminMsgType.value = 'error'; return;
+            }
+            if (u.password.length < 6) {
+                adminMsg.value = '密码长度不能少于6位'; adminMsgType.value = 'error'; return;
+            }
+            adminLoading.value = true;
+            adminMsg.value = '';
+            try {
+                const res = await axios.post(`${API}/auth/register`, {
+                    username: u.username, password: u.password,
+                    role: u.role, display_name: u.display_name, email: u.email,
+                });
+                adminMsg.value = res.data.message || '创建成功';
+                adminMsgType.value = 'success';
+                adminNewUser.username = ''; adminNewUser.password = '';
+                adminNewUser.display_name = ''; adminNewUser.email = '';
+                await adminFetchUsers();
+            } catch(e) {
+                adminMsg.value = e.response?.data?.detail || '创建失败';
+                adminMsgType.value = 'error';
+            }
+            adminLoading.value = false;
+        };
+
+        const adminEditUser = (user) => {
+            adminEditModal.show = true;
+            adminEditModal.user = { ...user };
+            adminEditModal.fields = {
+                role: user.role,
+                display_name: user.display_name || '',
+                email: user.email || '',
+                is_active: !!user.is_active,
+                password: '',
+            };
+        };
+
+        const adminSaveUser = async () => {
+            try {
+                const fields = { ...adminEditModal.fields };
+                if (!fields.password) delete fields.password;
+                await axios.put(`${API}/admin/users/${adminEditModal.user.id}`, fields);
+                adminEditModal.show = false;
+                showToast('用户信息已更新', 'success');
+                await adminFetchUsers();
+            } catch(e) {
+                showToast('更新失败: ' + (e.response?.data?.detail || ''), 'error');
+            }
+        };
+
+        const adminDeleteUser = async (user) => {
+            if (!confirm(`确定删除用户 "${user.username}" 吗？此操作不可恢复！`)) return;
+            try {
+                await axios.delete(`${API}/admin/users/${user.id}`);
+                showToast('用户已删除', 'success');
+                await adminFetchUsers();
+            } catch(e) {
+                showToast('删除失败: ' + (e.response?.data?.detail || ''), 'error');
+            }
+        };
+
+        const adminExportData = async () => {
+            adminLoading.value = true;
+            adminExportResult.value = '';
+            try {
+                const params = { format: adminExportFormat.value };
+                if (adminExportPaperId.value) params.paper_id = adminExportPaperId.value;
+                const res = await axios.get(`${API}/admin/data/export`, { params });
+                if (adminExportFormat.value === 'csv') {
+                    // CSV download
+                    const blob = new Blob([res.data], { type: 'text/csv' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = 'research_data_export.csv';
+                    a.click(); URL.revokeObjectURL(url);
+                    showToast('CSV 文件已下载', 'success');
+                } else {
+                    adminExportResult.value = JSON.stringify(res.data, null, 2);
+                    showToast('数据加载完成', 'success');
+                }
+            } catch(e) {
+                showToast('导出失败', 'error');
+            }
+            adminLoading.value = false;
         };
 
         // ------ 在线阅读器 ------
@@ -2098,6 +2445,11 @@ createApp({
             } catch (e) { showToast('删除笔记失败', 'error'); }
         };
         onMounted(() => {
+            initAuth();
+            if (!currentUser.value) {
+                window.location.href = '/login.html';
+                return;
+            }
             fetchDocuments();
         });
 
@@ -2112,6 +2464,13 @@ createApp({
             reportPaperId, reportText, reportData, reportLoading, reportFigures, comparePaperIds, compareResult, compareLoading, detailTagsInput,
             showModal, detailData, detailNoteInput, toast, parsedDocs,
             graphData, graphLoading,
+            // Auth
+            currentUser, handleLogout,
+            // Admin
+            adminUsers, adminLoading, adminMsg, adminMsgType, adminNewUser,
+            adminEditModal, adminExportPaperId, adminExportFormat, adminExportResult,
+            adminFetchUsers, adminCreateUser, adminEditUser, adminSaveUser, adminDeleteUser,
+            adminExportData,
             // 在线阅读器
             readerPaperId, readerLoaded, readerLoadingMsg, readerPage, readerTotalPages, readerZoom,
             readerProgress, readerFigures, readerCitations, readerAnnotations, readerBookmarks, readerNotes,
