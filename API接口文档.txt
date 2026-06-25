@@ -1,0 +1,787 @@
+================================================================================
+  科研文献智能解析与知识服务系统 — API 接口文档 v4.0
+  基于 FastAPI + MySQL + RAG + 多Agent协作
+  自动生成日期: 2025-07-06
+================================================================================
+
+【基础信息】
+  后端框架: FastAPI
+  默认地址: http://localhost:8000
+  Swagger UI: http://localhost:8000/docs  (交互式，可在线调试)
+  数据格式: JSON (Content-Type: application/json)
+  认证方式: JWT Bearer Token (Header: Authorization: Bearer <token>)
+  上传文件: multipart/form-data
+
+【认证说明】
+  ★ = 需要登录 (Header: Authorization: Bearer <token>)
+  ★★ = 需要管理员权限
+  无标记 = 公开接口
+
+
+================================================================================
+一、页面路由
+================================================================================
+
+1. GET /                          [公开]
+   说明: 返回前端主页 index.html
+   响应: HTML文件
+
+2. GET /login.html                [公开]
+   说明: 返回登录页面
+   响应: HTML文件
+
+
+================================================================================
+二、认证模块
+================================================================================
+
+3. POST /auth/login               [公开]
+   说明: 用户登录，返回JWT令牌(24小时有效期)
+   请求体:
+     {
+       "username": "string",     // 必填，用户名
+       "password": "string"      // 必填，密码
+     }
+   成功响应 (200):
+     {
+       "status": "success",
+       "token": "eyJhbGci...",   // JWT令牌
+       "user": {
+         "user_id": 1,
+         "username": "admin",
+         "role": "admin",
+         "display_name": "管理员",
+         "email": "admin@example.com"
+       }
+     }
+   错误响应:
+     401 - 用户名或密码错误
+
+4. POST /auth/register            [★★ 管理员]
+   说明: 注册新用户（仅管理员可操作）
+   请求体:
+     {
+       "username": "string",     // 必填，3-30字符
+       "password": "string",     // 必填，至少6位
+       "role": "researcher",     // 可选，researcher|admin (非管理员只能创建researcher)
+       "email": "",              // 可选
+       "display_name": ""        // 可选，默认同username
+     }
+   成功响应 (200):
+     {
+       "status": "success",
+       "user_id": 2,
+       "message": "用户 xxx 创建成功"
+     }
+   错误响应:
+     400 - 用户名已存在 / 密码长度不够
+     401 - 未登录
+     403 - 需要管理员权限
+
+5. GET /auth/me                   [★ 登录]
+   说明: 获取当前登录用户信息
+   请求头: Authorization: Bearer <token>
+   成功响应 (200):
+     {
+       "status": "success",
+       "user": {
+         "user_id": 1,
+         "username": "admin",
+         "role": "admin",
+         "display_name": "管理员",
+         "email": "admin@example.com"
+       }
+     }
+   错误响应:
+     401 - 未登录 / 令牌过期
+
+
+================================================================================
+三、管理员模块
+================================================================================
+
+6. GET /admin/users               [★★ 管理员]
+   说明: 获取所有用户列表
+   成功响应 (200):
+     {
+       "status": "success",
+       "users": [
+         {
+           "id": 1,
+           "username": "admin",
+           "role": "admin",
+           "display_name": "管理员",
+           "email": "...",
+           "is_active": true,
+           "created_at": "..."
+         }
+       ],
+       "total": 1
+     }
+
+7. PUT /admin/users/{user_id}     [★★ 管理员]
+   说明: 修改用户信息（角色、邮箱、昵称、密码）
+   路径参数: user_id (int) - 用户ID
+   请求体:
+     {
+       "role": "researcher",     // 可选
+       "email": "xxx@xx.com",    // 可选
+       "display_name": "...",    // 可选
+       "is_active": true,        // 可选
+       "password": "newpwd"      // 可选，新密码
+     }
+   成功响应 (200):
+     { "status": "success", "message": "用户信息已更新" }
+   错误响应:
+     404 - 用户不存在
+     400 - 不能取消自己的管理员权限
+     403 - 需要管理员权限
+
+8. DELETE /admin/users/{user_id}  [★★ 管理员]
+   说明: 删除用户
+   路径参数: user_id (int) - 用户ID
+   成功响应 (200):
+     { "status": "success", "message": "用户 xxx 已删除" }
+   错误响应:
+     404 - 用户不存在
+     400 - 不能删除自己
+
+9. GET /admin/data/export         [★★ 管理员]
+   说明: 导出系统数据
+   查询参数:
+     paper_id: string (可选) - 指定论文ID，导出该论文全量数据
+     format: json|csv (默认json) - 输出格式
+   成功响应 (200):
+     - 指定paper_id时返回论文全量数据(含解析结果、报告、分块预览)
+     - 不指定paper_id时返回所有论文统计信息
+     - format=csv时返回CSV文件下载
+
+
+================================================================================
+四、论文管理
+================================================================================
+
+10. POST /upload                  [公开]
+    说明: 上传PDF论文，返回论文ID
+    请求: multipart/form-data, 字段 file (PDF文件)
+    成功响应 (200):
+      {
+        "status": "success",
+        "paper_id": "a1b2c3d4",     // 8位随机ID
+        "filename": "paper.pdf",
+        "message": "上传成功！正在等待解析..."
+      }
+    错误响应:
+      400 - 只能上传PDF文件
+
+11. GET /documents                [公开]
+    说明: 获取文献列表（按上传时间倒序）
+    成功响应 (200):
+      [
+        {
+          "id": "a1b2c3d4",
+          "title": "论文标题",
+          "filename": "原始文件名.pdf",
+          "status": "已解析",          // 待解析|解析中|已解析|解析失败
+          "upload_time": "2025-07-06T10:00:00",
+          "file_size": 1234567,         // 字节
+          "tags": ["深度学习", "NLP"],
+          "total_pages": 12,
+          "favorite": true,
+          "note": "这是一篇重要的参考论文"
+        }
+      ]
+
+12. GET /documents/{paper_id}     [公开]
+    说明: 获取单篇论文完整详情
+    路径参数: paper_id (string) - 论文ID
+    成功响应 (200): 论文完整JSON对象（含metadata、parse_result等）
+    错误响应:
+      404 - 论文不存在
+
+13. DELETE /documents/{paper_id}  [公开]
+    说明: 删除论文及其所有关联数据（MySQL、向量、知识图谱、文件）
+    路径参数: paper_id (string)
+    成功响应 (200):
+      { "status": "success", "message": "删除成功" }
+    部分清理异常时:
+      { "status": "warning", "message": "删除完成，部分清理异常", "errors": [...] }
+
+14. PATCH /documents/{paper_id}/tags    [公开]
+    说明: 更新论文标签
+    路径参数: paper_id (string)
+    请求体:
+      { "tags": ["标签1", "标签2"] }
+    成功响应 (200):
+      { "status": "success", "paper_id": "...", "tags": [...] }
+
+15. PATCH /documents/{paper_id}/favorite  [公开]
+    说明: 切换论文收藏状态
+    路径参数: paper_id (string)
+    请求体:
+      { "favorite": true }
+    成功响应 (200):
+      { "status": "success", "paper_id": "...", "favorite": true }
+
+16. PATCH /documents/{paper_id}/note    [公开]
+    说明: 更新论文备注
+    路径参数: paper_id (string)
+    请求体:
+      { "note": "备注内容" }
+    成功响应 (200):
+      { "status": "success", "paper_id": "...", "note": "备注内容" }
+
+
+================================================================================
+五、论文解析与智能分析
+================================================================================
+
+17. POST /parse/{paper_id}        [公开]
+    说明: 触发论文智能解析（PDF → 全文提取 → 要素抽取 → 知识图谱 → 向量化）
+          解析过程自动调用多Agent协作编排器(orchestrator)
+    路径参数: paper_id (string)
+    成功响应 (200):
+      {
+        "status": "success",
+        "paper_id": "a1b2c3d4",
+        "message": "解析完成",
+        "parse_result": {
+          "total_pages": 12,
+          "full_text": "...",              // 完整全文
+          "sections": [...],               // 章节结构
+          "metadata": {                    // 元数据
+            "title": "...",
+            "authors": "...",
+            "keywords": "...",
+            "doi": "...",
+            "year": 2025
+          },
+          "figures": [...],                // 图表列表
+          "references": [...],             // 参考文献
+          "tables": [...]                  // 表格数据
+        },
+        "extracted_info": {                // 7大科研要素
+          "research_background": "...",
+          "research_question": "...",
+          "method": "...",
+          "experiment": "...",
+          "result": "...",
+          "innovation": "...",
+          "limitation": "..."
+        }
+      }
+    错误响应:
+      404 - 论文不存在 / 文件不存在
+      500 - 解析失败
+
+18. POST /compare                 [公开]
+    说明: 对比多篇论文（基于7大科研要素+LLM深度分析）
+    请求体:
+      { "paper_ids": ["id1", "id2", "id3"] }   // 至少2篇
+    成功响应 (200):
+      {
+        "status": "success",
+        "comparison": {
+          "papers": [...],                    // 论文摘要
+          "comparison_table": [
+            {
+              "title": "...",
+              "paper_id": "...",
+              "authors": "...",
+              "year": 2025,
+              "keywords": "...",
+              "research_question": "...",
+              "method": "...",
+              "experiment": "...",
+              "result": "...",
+              "innovation": "...",
+              "limitation": "...",
+              "background": "..."
+            }
+          ],
+          "dimension_keys": [                // 维度定义(供前端渲染表头)
+            {"key": "authors", "label": "作者", "icon": "👤"},
+            ...
+          ],
+          "common_keywords": ["deep learning", "nlp"],
+          "ai_analysis": "LLM生成的对比分析文本..."
+        }
+      }
+    错误响应:
+      400 - 至少选择两篇 / 论文未解析
+      404 - 论文不存在
+
+
+================================================================================
+六、智能问答 (RAG)
+================================================================================
+
+19. POST /ask                     [公开]
+    说明: 通用多轮对话问答（如未指定paper_id则检索全部知识库）
+    请求体:
+      {
+        "question": "什么是Transformer架构？",  // 必填
+        "paper_id": null                       // 可选，限定某篇论文
+      }
+    成功响应 (200):
+      {
+        "answer": "基于检索到的内容，Transformer是...",
+        "sources": [                           // 引用来源
+          {
+            "paper_id": "a1b2c3d4",
+            "title": "...",
+            "chunk_id": 12,
+            "preview": "原文片段...",
+            "section": "2. 相关工作",
+            "score": 0.89
+          }
+        ],
+        "history_length": 3                    // 当前会话轮数
+      }
+
+20. POST /ask/{paper_id}          [公开]
+    说明: 针对特定论文提问（限定检索范围）
+    路径参数: paper_id (string) - 论文ID
+    请求体: 同 /ask  (paper_id字段会被路径参数覆盖)
+    成功响应: 同 /ask，多返回 paper_id 字段
+    错误响应:
+      404 - 论文不存在
+      400 - 论文尚未解析
+
+21. POST /chat/clear              [公开]
+    说明: 清空当前会话的对话历史
+    请求体: 无
+    成功响应:
+      { "status": "success", "message": "对话历史已清空" }
+
+
+================================================================================
+七、研读报告
+================================================================================
+
+22. GET /report/{paper_id}        [公开]
+    说明: 获取结构化研读报告（含基本信息和内容摘要等）
+    路径参数: paper_id (string)
+    成功响应 (200):
+      {
+        "paper_id": "a1b2c3d4",
+        "report": {
+          "basic_info": {
+            "title": "...",
+            "authors": "...",
+            "keywords": "...",
+            "year": 2025,
+            "journal": "...",
+            "doi": "...",
+            "abstract": "...",
+            "total_pages": 12,
+            "sections_count": 5,
+            "references_count": 42
+          },
+          "structured_fields": [
+            {"field": "background", "label": "研究背景", "content": "...", "icon": "🔬"},
+            ...
+          ],
+          "profile": {
+            "total_score": 85,
+            "level": "优秀"
+          },
+          "suggestions": ["建议1", "建议2"],
+          "generated_at": "2025-07-06 10:30"
+        },
+        "extracted_info": { ... }            // 7大科研要素
+      }
+    错误响应:
+      404 - 报告不存在，请先解析论文
+
+23. GET /report/{paper_id}/export  [公开]
+    说明: 导出研读报告为文件
+    路径参数: paper_id (string)
+    查询参数: format = txt|md|docx (默认txt)
+    成功响应: 文件下载 (Content-Disposition: attachment)
+    错误响应:
+      404 - 报告不存在
+
+
+================================================================================
+八、知识库与知识图谱
+================================================================================
+
+24. GET /knowledge-base/stats     [公开]
+    说明: 获取知识库统计信息
+    成功响应 (200):
+      {
+        "total_chunks": 1234,               // 文本块总数
+        "total_papers": 15,                 // 论文总数
+        "store_type": "MySQL"               // FAISS|MySQL|memory
+      }
+
+25. POST /knowledge-base/rebuild   [公开]
+    说明: 重建知识库（清空向量库，重新分块+向量化所有已解析论文）
+          同时重建知识图谱
+    成功响应 (200):
+      {
+        "status": "success",
+        "chunks_count": 1234,
+        "graph_papers": 12,
+        "message": "知识库重建完成，共 1234 个文本块，12 篇论文加入图谱"
+      }
+
+26. GET /figures/{paper_id}       [公开]
+    说明: 获取论文中的图表列表
+    路径参数: paper_id (string)
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "total_figures": 8,
+        "figures": [
+          {
+            "type": "figure",               // figure|table
+            "caption": "图1: 模型架构",
+            "page_num": 3,
+            "description": "..."
+          }
+        ]
+      }
+
+27. GET /graph                    [公开]
+    说明: 获取完整知识图谱数据（节点+边）
+    成功响应 (200):
+      {
+        "nodes": [
+          {"id": "paper_id", "label": "论文标题", "type": "paper", "metadata": {...}}
+        ],
+        "edges": [
+          {"source": "id1", "target": "id2", "weight": 0.75, "relation": "shared_keywords"}
+        ],
+        "stats": {"node_count": 15, "edge_count": 30}
+      }
+
+28. POST /graph/rebuild           [公开]
+    说明: 单独重建知识图谱（不影响向量库）
+    成功响应:
+      { "status": "success", "paper_count": 12, "message": "知识图谱重建完成..." }
+
+29. GET /graph/paper/{paper_id}   [公开]
+    说明: 获取与指定论文相关的图谱子图
+    路径参数: paper_id (string)
+    成功响应 (200):
+      {
+        "paper_id": "a1b2c3d4",
+        "nodes": [...],                    // 相关节点
+        "edges": [...],                    // 相关边
+        "stats": {"nodes": 5, "edges": 4}
+      }
+
+
+================================================================================
+九、多Agent协作
+================================================================================
+
+30. GET /agent/history/{paper_id}  [公开]
+    说明: 查询某论文的多Agent协作历史（消息总线+事件日志）
+    路径参数: paper_id (string)
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "events": [
+          {
+            "agent": "ExtractorAgent",
+            "action": "extract_sections",
+            "timestamp": "...",
+            "result": {...}
+          }
+        ],
+        "messages": [
+          {"from": "Orchestrator", "to": "ExtractorAgent", "content": "...", "timestamp": "..."}
+        ]
+      }
+
+31. GET /agent/stats              [公开]
+    说明: 获取编排器全局统计（Agent调用次数、成功/失败率等）
+    成功响应 (200): 统计对象
+
+
+================================================================================
+十、PDF阅读与批注系统
+================================================================================
+
+32. GET /papers/{paper_id}/pdf   [公开]
+    说明: 在线读取PDF文件（支持Range请求，实现分片加载）
+    路径参数: paper_id (string)
+    响应: PDF文件流 (Content-Type: application/pdf)
+          Accept-Ranges: bytes (支持前端逐页加载)
+    错误响应:
+      404 - 论文不存在 / PDF文件不存在
+
+--- 批注 (Annotations) ---
+
+33. GET /papers/{paper_id}/annotations   [公开]
+    说明: 获取论文批注列表
+    路径参数: paper_id (string)
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "annotations": [
+          {
+            "id": "ann_001",
+            "page_num": 3,
+            "text": "这段很重要",
+            "highlight": "被高亮的原文内容",
+            "color": "#ffeb3b",
+            "note": "补充说明",
+            "bbox": [100, 200, 300, 220],
+            "created_at": "2025-07-06T10:00:00"
+          }
+        ]
+      }
+
+34. POST /papers/{paper_id}/annotations  [公开]
+    说明: 添加批注
+    路径参数: paper_id (string)
+    请求体:
+      {
+        "page_num": 3,                     // 必填，页码(从1开始)
+        "text": "批注正文",                 // 可选
+        "highlight": "被标记的原文",        // 可选
+        "color": "#ffeb3b",                // 可选，默认黄色
+        "note": "补充笔记",                 // 可选
+        "bbox": [100, 200, 300, 220]      // 可选，PDF坐标 [x1,y1,x2,y2]
+      }
+    成功响应 (200):
+      { "status": "success", "annotation": {...} }
+
+35. DELETE /papers/{paper_id}/annotations/{annotation_id}  [公开]
+    说明: 删除指定批注
+    路径参数: paper_id (string), annotation_id (string)
+    成功响应 (200):
+      { "status": "success", "message": "批注已删除" }
+
+--- 书签 (Bookmarks) ---
+
+36. GET /papers/{paper_id}/bookmarks     [公开]
+    说明: 获取论文书签列表
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "bookmarks": [
+          {
+            "id": "bm_001",
+            "page_num": 5,
+            "title": "第5页 - 实验方法",
+            "note": "实验设计值得参考",
+            "created_at": "..."
+          }
+        ]
+      }
+
+37. POST /papers/{paper_id}/bookmarks    [公开]
+    说明: 添加书签
+    请求体:
+      {
+        "page_num": 5,                     // 必填
+        "title": "第5页",                  // 可选，默认"第N页"
+        "note": "说明"                     // 可选
+      }
+    成功响应 (200):
+      { "status": "success", "bookmark": {...} }
+
+38. DELETE /papers/{paper_id}/bookmarks/{bookmark_id}  [公开]
+    说明: 删除书签
+    路径参数: paper_id (string), bookmark_id (string)
+    成功响应:
+      { "status": "success", "message": "书签已删除" }
+
+--- 阅读进度 ---
+
+39. GET /papers/{paper_id}/reading-progress   [公开]
+    说明: 获取阅读进度
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "progress": {
+          "current_page": 7,
+          "total_pages": 12,
+          "scroll_position": 0.5,
+          "percentage": 58.3,
+          "last_read_at": "2025-07-06T10:30:00",
+          "time_spent_seconds": 360,
+          "completed": false
+        }
+      }
+
+40. POST /papers/{paper_id}/reading-progress  [公开]
+    说明: 更新阅读进度（前端每隔5秒自动上报）
+    请求体:
+      {
+        "current_page": 7,                 // 必填
+        "total_pages": 12,                 // 必填
+        "scroll_position": 0.5             // 可选，0.0~1.0
+      }
+    成功响应 (200):
+      { "status": "success", "progress": {...} }
+
+--- 学习笔记 (Learning Notes) ---
+
+41. GET /papers/{paper_id}/learning-notes    [公开]
+    说明: 获取学习笔记列表
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "notes": [
+          {
+            "id": "note_001",
+            "page_num": 3,
+            "content": "这篇论文的核心贡献是...",
+            "tags": ["重要", "待引用"],
+            "created_at": "...",
+            "updated_at": "..."
+          }
+        ]
+      }
+
+42. POST /papers/{paper_id}/learning-notes   [公开]
+    说明: 添加学习笔记
+    请求体:
+      {
+        "page_num": 3,                     // 可选，默认0
+        "content": "笔记正文",              // 必填
+        "tags": ["标签1", "标签2"]         // 可选
+      }
+    成功响应 (200):
+      { "status": "success", "note": {...} }
+
+43. PUT /papers/{paper_id}/learning-notes/{note_id}  [公开]
+    说明: 修改学习笔记
+    路径参数: paper_id (string), note_id (string)
+    请求体: 同 POST（content必填）
+    成功响应 (200):
+      { "status": "success", "note": {...} }
+    错误响应:
+      404 - 笔记不存在
+
+44. DELETE /papers/{paper_id}/learning-notes/{note_id}  [公开]
+    说明: 删除学习笔记
+    路径参数: paper_id (string), note_id (string)
+    成功响应:
+      { "status": "success", "message": "笔记已删除" }
+
+--- 引用导航 ---
+
+45. GET /papers/{paper_id}/citations   [公开]
+    说明: 获取论文引用列表及页码定位信息（用于前端引用跳转）
+    成功响应 (200):
+      {
+        "paper_id": "...",
+        "total_references": 42,
+        "rich_references": [
+          {
+            "text": "[1] Author A. Title...",
+            "full_text": "...",
+            "char_offset": 15234,
+            "estimated_page": 10
+          }
+        ],
+        "citation_marks": [
+          {
+            "marker": "[1]",
+            "refs": [1],
+            "char_offset": 8200
+          }
+        ]
+      }
+
+
+================================================================================
+十一、系统健康检查
+================================================================================
+
+46. GET /health                   [公开]
+    说明: 系统健康检查
+    成功响应 (200):
+      {
+        "status": "running",
+        "version": "4.0.0",
+        "papers_count": 15,                // 已上传论文数
+        "kb_chunks": 1234,                 // 知识库文本块数
+        "mysql": "connected",              // connected|unavailable
+        "agent_sessions": 3                // 活跃Agent会话数
+      }
+
+
+================================================================================
+附录A：数据模型速查表
+================================================================================
+
+【QuestionRequest】       【AnnotationRequest】
+  question: string           page_num: int
+  paper_id?: string          text?: string
+                             highlight?: string
+【PaperResponse】            color?: string (#hex)
+  id: string                 note?: string
+  title: string              bbox?: [float,float,float,float]
+  filename: string
+  status: string           【BookmarkRequest】
+  upload_time: string        page_num: int
+  file_size: int             title?: string
+  tags: string[]             note?: string
+  total_pages?: int
+                           【ReadingProgressRequest】
+【TagsRequest】               current_page: int
+  tags: string[]             total_pages: int
+                             scroll_position?: float
+【NoteRequest】
+  note: string             【LearningNoteRequest】
+                             page_num?: int
+【FavoriteRequest】           content: string
+  favorite: bool             tags?: string[]
+
+【CompareRequest】          【LoginRequest】
+  paper_ids: string[]        username: string
+                             password: string
+                           【RegisterRequest】
+                             username: string
+                             password: string
+                             role?: string
+                             email?: string
+                             display_name?: string
+
+                           【UserUpdateRequest】
+                             role?: string
+                             email?: string
+                             display_name?: string
+                             is_active?: bool
+                             password?: string
+
+
+================================================================================
+附录B：错误码速查
+================================================================================
+
+  400  Bad Request      - 参数错误（如ID格式不对、缺少必填字段）
+  401  Unauthorized      - 未登录或令牌过期
+  403  Forbidden         - 权限不足（如非管理员访问管理接口）
+  404  Not Found         - 资源不存在
+  500  Internal Error    - 服务器内部错误（解析失败/数据库异常）
+
+
+================================================================================
+附录C：接口归属（团队分工参考）
+================================================================================
+
+  【后端A】论文管理 + PDF + 批注/书签/进度/笔记:
+    10-16, 32-45
+
+  【算法】解析 + 对比 + 问答 + 报告 + Agent:
+    17-23, 30-31
+
+  【后端B】知识库 + 知识图谱:
+    24-29, (与算法共享22-23)
+
+  【基础】认证 + 管理员 + 健康:
+    1-9, 46
+
+
+================================================================================
+  END OF DOCUMENT
+================================================================================
