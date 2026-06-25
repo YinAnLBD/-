@@ -446,10 +446,14 @@ class PDFParser:
             'contents lists available', 'journal homepage', 'www.',
             'elsevier', 'springer', 'ieee', 'published', 'cite this',
             'article info', 'article history', 'received:', 'accepted:',
-            'available online', 'crossmark', 'check for updates',
-            'science direct', 'creative commons', 'open access',
-            'copyright', 'all rights reserved', 'license',
-            'information sciences', 'journal of',
+            'received', 'accepted', 'revised', 'available online',
+            'crossmark', 'check for updates', 'science direct',
+            'creative commons', 'open access', 'copyright',
+            'all rights reserved', 'license', 'information sciences',
+            'journal of', 'https://doi.org', 'doi:',
+            'decision support systems', 'expert systems with applications',
+            'pattern recognition letters', 'artificial intelligence',
+            'european journal of operational research',
         ]
 
         # 策略1: 找到作者行，标题在其前面1-3行
@@ -508,31 +512,6 @@ class PDFParser:
 
         return lines[0][:200] if lines else ""
 
-    def _looks_like_author_line(self, line: str) -> bool:
-        """判断一行是否像作者信息"""
-        # 纯英文姓名，逗号或and分隔
-        if re.match(
-            r'^[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?'
-            r'(?:,\s*[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?)*'
-            r'(?:\s+(?:and|&)\s+[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?)?$',
-            line
-        ):
-            return True
-        # 带数字上标: "Name*1, Name2"
-        if re.match(
-            r'^[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?[\*†‡§¶\|]?\d?'
-            r'(?:,\s*[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?[\*†‡§¶\|]?\d?)*$',
-            line
-        ):
-            return True
-        # 中文作者: 2-4字中文名 + 空格/逗号分隔
-        if re.match(r'^[\u4e00-\u9fff]{2,4}(?:[\s,，]+[\u4e00-\u9fff]{2,4}){1,15}$', line):
-            return True
-        # 单个英文姓名: "Fuyuan Xiao"
-        if re.match(r'^[A-Z][a-z]+\s+[A-Z][a-z]+$', line):
-            return True
-        return False
-
     def _extract_authors_from_text(self, text: str) -> str:
         """从文本中提取作者列表（支持单作者和多作者）"""
         lines = [l.strip() for l in text.split('\n') if l.strip()]
@@ -544,12 +523,12 @@ class PDFParser:
                 if i + 1 < len(lines):
                     next_line = lines[i + 1].strip()
                     if self._looks_like_affiliation(next_line):
-                        return line
+                        return self._clean_author_line(line)
                 # 或者前一行是标题
                 if i > 0:
                     prev_line = lines[i - 1].strip()
                     if 15 <= len(prev_line) <= 250:
-                        return line
+                        return self._clean_author_line(line)
 
         # 策略2: 在标题后的几行中找作者
         title_idx = -1
@@ -564,9 +543,21 @@ class PDFParser:
             for j in range(title_idx + 1, min(title_idx + 5, len(lines))):
                 cand = lines[j].strip()
                 if self._looks_like_author_line(cand):
-                    return cand
+                    return self._clean_author_line(cand)
 
         return ""
+
+    @staticmethod
+    def _clean_author_line(line: str) -> str:
+        """清理作者行中的上标注释 (如 a, a,*, b,1)"""
+        import re
+        # 去除名字后附着的上标注释
+        line = re.sub(r'\s+[a-z]\*?\d?(?=,)', '', line)
+        line = re.sub(r',\s*\*(?=\s*,)', ',', line)
+        line = re.sub(r',\s*\d+(?=\s*$|,)', ',', line)
+        line = re.sub(r',\s*,', ',', line)
+        line = re.sub(r',\s*$', '', line)
+        return line
 
     def _looks_like_author_line(self, line: str) -> bool:
         """判断一行是否像作者信息"""
@@ -581,28 +572,57 @@ class PDFParser:
         line_lower = line.lower().strip()
         if any(jn in line_lower for jn in journal_names):
             return False
+        # 排除常见章节标题（Abstract/Keywords/Introduction等，它们可能被误匹配为单作者名）
+        section_headers = [
+            'abstract', 'keywords', 'key words', 'introduction',
+            'conclusion', 'conclusions', 'references', 'bibliography',
+            'acknowledgment', 'acknowledgements', 'appendix',
+            'contents', 'summary', 'preface', 'foreword',
+        ]
+        if line_lower in section_headers or line_lower.rstrip('.:;') in section_headers:
+            return False
+        # 排除全数字/符号行（页码等）
+        if len(line) < 4:
+            return False
 
-        # 单个英文姓名: "Fuyuan Xiao" (2个大写开头的单词，总长度<30)
-        if re.match(r'^[A-Z][a-zÀ-ÿ\-]{1,20}\s+[A-Z][a-zÀ-ÿ\-]{1,20}$', line):
+        # 预清洗：移除行尾残留和纯数字
+        cleaned = re.sub(r'\s+(?:and|&)\s+[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?$', '', line)
+        cleaned = re.sub(r'\s*[,;]\s*$', '', cleaned)
+        if re.match(r'^[\d\s\.\,\;\:\-\(\)\[\]\{\}©]+$', cleaned):
+            return False
+
+        # Pattern 1: 简单英文姓名 "Rolf Haenni", "Catherine K. Murphy"
+        if re.match(r'^[A-Z][a-zÀ-ÿ\-]{1,20}(?:\s+[A-Z][a-zÀ-ÿ\-\.]{0,20}){1,3}$', cleaned):
             return True
-        # 多作者: "Name Surname, Name Surname and Name Surname"
-        if re.match(
-            r'^[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?'
-            r'(?:,\s*[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?)*'
-            r'(?:\s+(?:and|&)\s+[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?)?$',
-            line
-        ):
+
+        # Pattern 2: 缩写点格式 "E. Lefevre", "O. Colot"
+        if re.match(r'^[A-Z]\.\s*[A-Z][a-zÀ-ÿ\-]{1,20}$', cleaned):
             return True
-        # 带数字上标: "Name*1, Name2"
+
+        # Pattern 3: 多作者格式 (先去除上标注释再匹配)
+        # "E. Lefevre a, O. Colot a,*, P. Vannoorenberghe b,1"
+        stripped = re.sub(r'\s+[a-z]\*?\d?(?=,)', '', cleaned)  # " a," " b," before commas
+        stripped = re.sub(r',\s*\*(?=\s*,)', ',', stripped)       # ",*," -> ","
+        stripped = re.sub(r',\s*\d+(?=\s*$|,)', ',', stripped)    # trailing digits like ",1"
+        stripped = re.sub(r',\s*,', ',', stripped)                  # double commas
+        stripped = re.sub(r',\s*$', '', stripped)                   # trailing comma
+        # 每个名字组件: "Rolf Haenni" / "E. Lefevre" / "Catherine K. Murphy"
+        comp = r'(?:[A-Z]\.\s*)?[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z](?:\.[A-Z][a-zÀ-ÿ\-]+)?)?'
+        if re.match(r'^' + comp + r'(?:\s*,\s*' + comp + r')+$', stripped):
+            return True
+
+        # Pattern 4: 带数字上标旧格式 "Name*1, Name2"
         if re.match(
             r'^[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?[\*†‡§¶\|]?\d?'
             r'(?:,\s*[A-Z][a-zÀ-ÿ\-]+(?:\s+[A-Z]\.?)?[\*†‡§¶\|]?\d?)*$',
-            line
-        ) and len(line) > 10:
+            cleaned
+        ) and len(cleaned) > 10:
             return True
-        # 中文作者: 2-4字中文名 + 空格/逗号分隔
-        if re.match(r'^[\u4e00-\u9fff]{2,4}(?:[\s,，]+[\u4e00-\u9fff]{2,4}){1,15}$', line):
+
+        # Pattern 5: 中文作者: 2-4字中文名 + 空格/逗号分隔
+        if re.match(r'^[\u4e00-\u9fff]{2,4}(?:[\s,，]+[\u4e00-\u9fff]{2,4}){1,15}$', cleaned):
             return True
+
         return False
 
     def _looks_like_affiliation(self, line: str) -> bool:

@@ -1,0 +1,36 @@
+[ {
+  "id" : "1",
+  "content" : "完成后端代码完整性检查",
+  "status" : "completed",
+  "priority" : "high"
+}, {
+  "id" : "2",
+  "content" : "完善前端页面 - 添加问答、报告、论文详情等完整功能",
+  "status" : "completed",
+  "priority" : "high"
+}, {
+  "id" : "3",
+  "content" : "创建后端 requirements.txt",
+  "status" : "completed",
+  "priority" : "medium"
+}, {
+  "id" : "4",
+  "content" : "创建项目 README.md",
+  "status" : "completed",
+  "priority" : "medium"
+}, {
+  "id" : "5",
+  "content" : "测试后端启动及全流程API",
+  "status" : "completed",
+  "priority" : "high"
+}, {
+  "id" : "6",
+  "content" : "修复问题：信息抽取对英文论文支持",
+  "status" : "completed",
+  "priority" : "medium"
+}, {
+  "id" : "7",
+  "content" : "修复前端截断问题 - 补全所有Vue方法",
+  "status" : "completed",
+  "priority" : "high"
+} ]

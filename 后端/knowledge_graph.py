@@ -445,7 +445,7 @@ class KnowledgeGraph:
         }
 
     def rebuild_from_papers(self, papers_db: list, parsed_dir: str = ""):
-        """从已有论文数据库重建知识图谱（使用MySQL数据）"""
+        """从已有论文数据库重建知识图谱（优先MySQL parse_result_json）"""
         self.clear()
         count = 0
         for paper in papers_db:
@@ -456,25 +456,22 @@ class KnowledgeGraph:
             if n > 0:
                 count += 1
             else:
-                # MySQL无数据，尝试从parsed JSON兜底
-                if parsed_dir:
-                    parsed_path = os.path.join(parsed_dir, f"{pid}.json")
-                    if os.path.exists(parsed_path):
-                        with open(parsed_path, "r", encoding="utf-8") as f:
-                            parsed = json.load(f)
-                        text = parsed.get("parse_result", {}).get("full_text", "")
+                try:
+                    from database import PaperDB
+                    parsed = PaperDB.get_parse_result(pid)
+                    if parsed and parsed.get("parse_result"):
+                        text = parsed["parse_result"].get("full_text", "")
                         if text:
                             self._add_paper_fallback(
                                 pid, text,
-                                parsed.get("parse_result", {}).get("metadata", {}),
+                                parsed["parse_result"].get("metadata", {}),
                                 paper.get("title", ""),
                             )
                             count += 1
+                except Exception:
+                    pass
         self.save()
         return count
-
-    # ===== 持久化 =====
-
     def save(self):
         path = os.path.join(self.store_dir, "graph.json")
         data = {

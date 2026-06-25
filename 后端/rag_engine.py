@@ -1,5 +1,9 @@
 """
 RAG 问答模块 - 检索增强生成，支持多轮对话
+
+文件归属：
+  [后端B] retrieve() 函数 —— 向量检索逻辑
+  [算法]  其余所有函数 —— 问题改写、意图识别、LLM生成、多轮对话
 """
 import os
 import json
@@ -13,6 +17,8 @@ class RAGEngine:
     def __init__(self):
         self.conversation_history = []
         self.max_history = 10
+
+    # ===== [算法] 以下函数：问题改写、意图识别、答案生成、LLM调用 =====
 
     def _rewrite_question(self, question: str, history: List[Dict] = None) -> str:
         """问题改写：结合历史上下文优化问题"""
@@ -42,8 +48,10 @@ class RAGEngine:
         else:
             return "general"
 
+    # ===== [后端B] 以下函数：向量检索 =====
+
     def retrieve(self, question: str, top_k: int = 5, paper_id: Optional[str] = None) -> List[Dict]:
-        """检索相关文档片段"""
+        """检索相关文档片段（后端B维护）"""
         return vector_store.search(question, top_k=top_k, paper_id=paper_id)
 
     def generate_answer(self, question: str, retrieved_docs: List[Dict]) -> Dict:

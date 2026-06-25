@@ -45,6 +45,7 @@ from knowledge_graph import knowledge_graph
 from database import (
     init_db, PaperDB, ExtractedInfoDB, ReportDB, AgentEventDB,
     ChunkDB, KGDB, UserDB,
+    AnnotationDB, BookmarkDB, ReadingProgressDB, LearningNoteDB,
 )
 from auth import (
     hash_password, verify_password, create_token, verify_token,
@@ -68,12 +69,12 @@ app.add_middleware(
 # ===== 路径配置 =====
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploaded_papers")
-PARSED_DIR = os.path.join(BASE_DIR, "parsed")
 VECTOR_DIR = os.path.join(BASE_DIR, "vector_store")
+EXPORT_DIR = os.path.join(BASE_DIR, "exports")  # 仅用于临时导出文件
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(PARSED_DIR, exist_ok=True)
 os.makedirs(VECTOR_DIR, exist_ok=True)
+os.makedirs(EXPORT_DIR, exist_ok=True)
 
 # 论文数据库（MySQL为主 + JSON兜底）
 PAPERS_DB_PATH = os.path.join(BASE_DIR, "papers_db.json")
@@ -230,7 +231,9 @@ class UserUpdateRequest(BaseModel):
     password: Optional[str] = None
 
 
-# ===== 根路由：返回前端页面 =====
+# =====================================================================
+# ===== [共享] 根路由：返回前端页面（所有人勿改，由项目负责人维护）=====
+# =====================================================================
 @app.get("/")
 async def root():
     """返回前端页面"""
@@ -406,7 +409,9 @@ async def export_data(
     return {"status": "success", "papers": papers_info, "total_users": UserDB.count(), "total_papers": len(papers_info)}
 
 
-# ===== 论文上传与管理 =====
+# =====================================================================
+# ===== [后端A] 论文上传、列表、标签、收藏、标注、书签、笔记、进度 =====
+# =====================================================================
 @app.post("/upload")
 async def upload_pdf(file: UploadFile = File(...)):
     """上传PDF论文"""
@@ -521,7 +526,6 @@ async def delete_document(paper_id: str):
     # 4. 清理文件 (best-effort)
     for fpath in [
         os.path.join(UPLOAD_DIR, filename),
-        os.path.join(PARSED_DIR, f"{paper_id}.json"),
     ]:
         try:
             if os.path.exists(fpath):
@@ -597,6 +601,9 @@ async def update_document_note(paper_id: str, request: NoteRequest):
     raise HTTPException(status_code=404, detail="论文不存在")
 
 
+# =====================================================================
+# ===== [算法] 论文对比、解析触发、研读报告、Agent问答 =====
+# =====================================================================
 @app.post("/compare")
 async def compare_papers(request: CompareRequest):
     """对比多篇论文的核心信息"""
@@ -610,19 +617,24 @@ async def compare_papers(request: CompareRequest):
         if not paper:
             raise HTTPException(status_code=404, detail=f"论文不存在: {paper_id}")
 
-        parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-        if not os.path.exists(parsed_path):
+        # 从MySQL读取解析结果（替代 parsed/*.json）
+        parsed = PaperDB.get_parse_result(paper_id)
+        if not parsed or not parsed.get("parse_result"):
             raise HTTPException(status_code=400, detail=f"论文未解析: {paper['title']}")
 
-        with open(parsed_path, "r", encoding="utf-8") as f:
-            result = json.load(f)
+        # 同时获取7大科研要素
+        extracted = {}
+        try:
+            extracted = ExtractedInfoDB.get(paper_id) or {}
+        except Exception:
+            pass
 
         selected.append({
             "paper_id": paper_id,
             "title": paper.get("title", paper_id),
             "metadata": paper.get("metadata", {}),
-            "extracted_info": result.get("extracted_info", {}),
-            "report": result.get("report", ""),
+            "extracted_info": extracted,
+            "report": parsed.get("report", ""),
         })
 
     # 构建对比表格行数据
@@ -807,10 +819,15 @@ async def parse_paper(paper_id: str):
             except Exception as e:
                 print(f"[Parse] ReportDB.save 失败: {e}")
 
-        # 保存解析结果
-        parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-        with open(parsed_path, "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
+        # 保存解析结果到MySQL（替代 parsed/*.json 文件）
+        try:
+            PaperDB.save_parse_result(
+                paper_id,
+                result["parse_result"],
+                report=result.get("report"),
+            )
+        except Exception as e:
+            print(f"[Parse] PaperDB.save_parse_result 失败: {e}")
 
         # 构建知识图谱
         full_text = result["parse_result"].get("full_text", "")
@@ -834,7 +851,7 @@ async def parse_paper(paper_id: str):
         raise HTTPException(status_code=500, detail=f"解析失败: {str(e)}")
 
 
-# ===== RAG问答 =====
+# ===== [算法] RAG问答、报告导出 =====
 @app.post("/ask")
 async def ask_question(request: QuestionRequest):
     """多轮论文问答"""
@@ -851,9 +868,8 @@ async def ask_about_paper(paper_id: str, request: QuestionRequest):
     if not paper_exists:
         raise HTTPException(status_code=404, detail="论文不存在")
 
-    # 检查是否有解析结果
-    parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-    if not os.path.exists(parsed_path):
+    # 检查是否有解析结果（从MySQL读取）
+    if not PaperDB.has_parse_result(paper_id):
         raise HTTPException(status_code=400, detail="该论文尚未解析，请先解析")
 
     result = rag_engine.chat(request.question, paper_id=paper_id)
@@ -872,12 +888,9 @@ async def clear_chat():
 @app.get("/report/{paper_id}")
 async def get_report(paper_id: str):
     """获取论文研读报告（结构化JSON，支持前端可视化）"""
-    parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-    if not os.path.exists(parsed_path):
+    result = PaperDB.get_parse_result(paper_id)
+    if not result or not result.get("parse_result"):
         raise HTTPException(status_code=404, detail="报告不存在，请先解析论文")
-
-    with open(parsed_path, "r", encoding="utf-8") as f:
-        result = json.load(f)
 
     # 兼容旧版纯文本报告：若为字符串则迁移为结构化JSON（跳过AI建议以加速响应）
     old_report = result.get("report", None)
@@ -885,36 +898,47 @@ async def get_report(paper_id: str):
         from agent_workflow import ReportAgent
         agent = ReportAgent()
         parse_result = result.get("parse_result", {})
+        # 从extracted_info表获取
+        extracted_info = {}
+        try:
+            extracted_info = ExtractedInfoDB.get(paper_id) or {}
+        except Exception:
+            pass
         new_report = agent._generate_structured_report(
             parse_result,
-            result.get("extracted_info", {}),
+            extracted_info,
         )
-        # 迁移时不调用LLM，直接使用回退建议（避免阻塞HTTP响应）
-        new_report["suggestions"] = agent._fallback_suggestions(result.get("extracted_info", {}))
+        new_report["suggestions"] = agent._fallback_suggestions(extracted_info)
         new_report["generated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
         result["report"] = new_report
-        # 持久化迁移
-        with open(parsed_path, "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
+        # 持久化到MySQL
+        try:
+            PaperDB.save_parse_result(paper_id, result["parse_result"], report=new_report)
+        except Exception as e:
+            print(f"[Report] 迁移保存失败: {e}")
     elif isinstance(old_report, dict):
         old_report["generated_at"] = old_report.get("generated_at", "")
+
+    # 同时获取7大科研要素
+    extracted_info = {}
+    try:
+        extracted_info = ExtractedInfoDB.get(paper_id) or {}
+    except Exception:
+        pass
 
     return {
         "paper_id": paper_id,
         "report": result.get("report", {}),
-        "extracted_info": result.get("extracted_info", {}),
+        "extracted_info": extracted_info,
     }
 
 
 @app.get("/report/{paper_id}/export")
 async def export_report(paper_id: str, format: str = Query("txt", pattern="^(txt|md|docx)$")):
     """导出研读报告（兼容结构化v3.0与旧版纯文本）"""
-    parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-    if not os.path.exists(parsed_path):
+    result = PaperDB.get_parse_result(paper_id)
+    if not result or not result.get("parse_result"):
         raise HTTPException(status_code=404, detail="报告不存在")
-
-    with open(parsed_path, "r", encoding="utf-8") as f:
-        result = json.load(f)
 
     report = result.get("report", "暂无报告")
     paper_title = result.get("parse_result", {}).get("metadata", {}).get("title", paper_id)
@@ -926,11 +950,10 @@ async def export_report(paper_id: str, format: str = Query("txt", pattern="^(txt
         report_text = report
 
     if format == "docx":
-        return _export_docx(paper_id, paper_title, report_text, result)
+        return _export_docx(paper_id, paper_title, report_text, result.get("parse_result", {}))
     elif format == "md":
         ext = ".md"
-        export_path = os.path.join(PARSED_DIR, f"report_{paper_id}{ext}")
-        # 结构化报告转Markdown
+        export_path = os.path.join(EXPORT_DIR, f"report_{paper_id}{ext}")
         md_text = _structured_report_to_md(report) if isinstance(report, dict) else report_text
         with open(export_path, "w", encoding="utf-8") as f:
             f.write(md_text)
@@ -941,7 +964,7 @@ async def export_report(paper_id: str, format: str = Query("txt", pattern="^(txt
         )
     else:
         ext = ".txt"
-        export_path = os.path.join(PARSED_DIR, f"report_{paper_id}{ext}")
+        export_path = os.path.join(EXPORT_DIR, f"report_{paper_id}{ext}")
         with open(export_path, "w", encoding="utf-8") as f:
             f.write(report_text)
         return FileResponse(
@@ -1033,7 +1056,7 @@ def _structured_report_to_md(report: dict) -> str:
 
 def _export_docx(paper_id: str, title: str, report, parsed_result: dict):
     """导出为Word文档（支持结构化报告与纯文本）"""
-    export_path = os.path.join(PARSED_DIR, f"report_{paper_id}.docx")
+    export_path = os.path.join(EXPORT_DIR, f"report_{paper_id}.docx")
 
     # 转换结构化报告为文本
     if isinstance(report, dict):
@@ -1092,7 +1115,9 @@ def _export_docx(paper_id: str, title: str, report, parsed_result: dict):
     )
 
 
-# ===== 知识库管理 =====
+# =====================================================================
+# ===== [后端B] 知识库统计与重建、图谱查询 =====
+# =====================================================================
 @app.get("/knowledge-base/stats")
 async def get_kb_stats():
     """获取知识库统计信息"""
@@ -1112,28 +1137,26 @@ async def rebuild_knowledge_base():
     count = 0
     for paper in papers:
         if paper["status"] == "已解析":
-            parsed_path = os.path.join(PARSED_DIR, f"{paper['id']}.json")
-            if os.path.exists(parsed_path):
-                with open(parsed_path, "r", encoding="utf-8") as f:
-                    parsed_data = json.load(f)
-                full_text = parsed_data.get("parse_result", {}).get("full_text", "")
-                sections = parsed_data.get("parse_result", {}).get("sections", [])
-                metadata = parsed_data.get("parse_result", {}).get("metadata", {})
+            parsed = PaperDB.get_parse_result(paper["id"])
+            if parsed and parsed.get("parse_result"):
+                full_text = parsed["parse_result"].get("full_text", "")
+                sections = parsed["parse_result"].get("sections", [])
+                metadata = parsed["parse_result"].get("metadata", {})
             else:
                 # 回退：重新解析原始PDF
                 parser = PDFParser()
-                parsed = parser.parse(os.path.join(UPLOAD_DIR, paper["filename"]))
-                full_text = parsed.get("full_text", "")
-                sections = parsed.get("sections", [])
-                metadata = parsed.get("metadata", {})
+                parsed_data = parser.parse(os.path.join(UPLOAD_DIR, paper["filename"]))
+                full_text = parsed_data.get("full_text", "")
+                sections = parsed_data.get("sections", [])
+                metadata = parsed_data.get("metadata", {})
 
             chunker = TextChunker()
             chunks = chunker.chunk_semantic(full_text, sections=sections, metadata=metadata)
             vector_store.add_documents(chunks, paper_id=paper["id"])
             count += len(chunks)
 
-    # 同步重建知识图谱
-    graph_count = knowledge_graph.rebuild_from_papers(papers, PARSED_DIR)
+    # 同步重建知识图谱（不再需要 PARSED_DIR）
+    graph_count = knowledge_graph.rebuild_from_papers(papers)
 
     return {
         "status": "success",
@@ -1152,14 +1175,11 @@ async def get_paper_figures(paper_id: str):
     if not paper_exists:
         raise HTTPException(status_code=404, detail="论文不存在")
 
-    parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-    if not os.path.exists(parsed_path):
+    parsed = PaperDB.get_parse_result(paper_id)
+    if not parsed or not parsed.get("parse_result"):
         raise HTTPException(status_code=400, detail="该论文尚未解析")
 
-    with open(parsed_path, "r", encoding="utf-8") as f:
-        result = json.load(f)
-
-    figures = result.get("parse_result", {}).get("figures", [])
+    figures = parsed.get("parse_result", {}).get("figures", [])
     return {
         "paper_id": paper_id,
         "total_figures": len(figures),
@@ -1186,7 +1206,7 @@ async def get_agent_stats():
     return orchestrator.get_orchestration_stats()
 
 
-# ===== 知识图谱 =====
+# ===== [后端B] 知识图谱（续）=====
 @app.get("/graph")
 async def get_knowledge_graph():
     """获取知识图谱数据"""
@@ -1197,7 +1217,7 @@ async def get_knowledge_graph():
 async def rebuild_graph():
     """重建知识图谱"""
     papers = load_papers_db()
-    count = knowledge_graph.rebuild_from_papers(papers, PARSED_DIR)
+    count = knowledge_graph.rebuild_from_papers(papers)
     return {"status": "success", "paper_count": count, "message": f"知识图谱重建完成，已加入 {count} 篇论文"}
 
 
@@ -1227,7 +1247,9 @@ async def get_paper_graph(paper_id: str):
     }
 
 
-# ===== PDF 文件服务 =====
+# =====================================================================
+# ===== [后端A] PDF文件服务、标注、书签、阅读进度、笔记、引用 =====
+# =====================================================================
 @app.get("/papers/{paper_id}/pdf")
 async def serve_pdf(paper_id: str):
     """提供PDF文件供在线阅读"""
@@ -1254,22 +1276,31 @@ async def serve_pdf(paper_id: str):
     )
 
 
-# ===== 批注 (Annotations) =====
-def _get_annotations_path(paper_id: str) -> str:
-    return os.path.join(PARSED_DIR, f"{paper_id}_annotations.json")
-
-
+# ===== 批注 (Annotations) —— MySQL主存储，JSON兜底 =====
 def _load_annotations(paper_id: str) -> list:
-    path = _get_annotations_path(paper_id)
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    """从MySQL加载批注，失败时回退JSON文件"""
+    try:
+        return AnnotationDB.list_by_paper(paper_id)
+    except Exception as e:
+        print(f"[Annotations] MySQL查询失败，回退JSON: {e}")
+        # JSON兜底
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_annotations.json")
+        if os.path.exists(json_path):
+            with open(json_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        return []
 
 
 def _save_annotations(paper_id: str, annotations: list):
-    with open(_get_annotations_path(paper_id), "w", encoding="utf-8") as f:
-        json.dump(annotations, f, ensure_ascii=False, indent=2)
+    """保存批注到MySQL（JSON文件仅作兜底备份）"""
+    # JSON兜底备份
+    try:
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_annotations.json")
+        os.makedirs(os.path.dirname(json_path), exist_ok=True)
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(annotations, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 @app.get("/papers/{paper_id}/annotations")
@@ -1281,7 +1312,6 @@ async def get_annotations(paper_id: str):
 @app.post("/papers/{paper_id}/annotations")
 async def create_annotation(paper_id: str, request: AnnotationRequest):
     """添加批注"""
-    annotations = _load_annotations(paper_id)
     annotation = {
         "id": str(uuid.uuid4())[:8],
         "page_num": request.page_num,
@@ -1292,6 +1322,13 @@ async def create_annotation(paper_id: str, request: AnnotationRequest):
         "bbox": request.bbox,
         "created_at": datetime.now().isoformat(),
     }
+    # 写入MySQL
+    try:
+        AnnotationDB.insert(paper_id, annotation)
+    except Exception as e:
+        print(f"[Annotations] MySQL写入失败: {e}")
+    # JSON兜底备份
+    annotations = _load_annotations(paper_id)
     annotations.append(annotation)
     _save_annotations(paper_id, annotations)
     return {"status": "success", "annotation": annotation}
@@ -1300,28 +1337,38 @@ async def create_annotation(paper_id: str, request: AnnotationRequest):
 @app.delete("/papers/{paper_id}/annotations/{annotation_id}")
 async def delete_annotation(paper_id: str, annotation_id: str):
     """删除批注"""
+    try:
+        AnnotationDB.delete(paper_id, annotation_id)
+    except Exception as e:
+        print(f"[Annotations] MySQL删除失败: {e}")
+    # 同步JSON兜底
     annotations = _load_annotations(paper_id)
     annotations = [a for a in annotations if a["id"] != annotation_id]
     _save_annotations(paper_id, annotations)
     return {"status": "success", "message": "批注已删除"}
 
 
-# ===== 书签 (Bookmarks) =====
-def _get_bookmarks_path(paper_id: str) -> str:
-    return os.path.join(PARSED_DIR, f"{paper_id}_bookmarks.json")
-
-
+# ===== 书签 (Bookmarks) —— MySQL主存储，JSON兜底 =====
 def _load_bookmarks(paper_id: str) -> list:
-    path = _get_bookmarks_path(paper_id)
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    try:
+        return BookmarkDB.list_by_paper(paper_id)
+    except Exception as e:
+        print(f"[Bookmarks] MySQL查询失败，回退JSON: {e}")
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_bookmarks.json")
+        if os.path.exists(json_path):
+            with open(json_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        return []
 
 
 def _save_bookmarks(paper_id: str, bookmarks: list):
-    with open(_get_bookmarks_path(paper_id), "w", encoding="utf-8") as f:
-        json.dump(bookmarks, f, ensure_ascii=False, indent=2)
+    try:
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_bookmarks.json")
+        os.makedirs(os.path.dirname(json_path), exist_ok=True)
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(bookmarks, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 @app.get("/papers/{paper_id}/bookmarks")
@@ -1333,7 +1380,6 @@ async def get_bookmarks(paper_id: str):
 @app.post("/papers/{paper_id}/bookmarks")
 async def create_bookmark(paper_id: str, request: BookmarkRequest):
     """添加书签"""
-    bookmarks = _load_bookmarks(paper_id)
     bookmark = {
         "id": str(uuid.uuid4())[:8],
         "page_num": request.page_num,
@@ -1341,6 +1387,11 @@ async def create_bookmark(paper_id: str, request: BookmarkRequest):
         "note": request.note,
         "created_at": datetime.now().isoformat(),
     }
+    try:
+        BookmarkDB.insert(paper_id, bookmark)
+    except Exception as e:
+        print(f"[Bookmarks] MySQL写入失败: {e}")
+    bookmarks = _load_bookmarks(paper_id)
     bookmarks.append(bookmark)
     _save_bookmarks(paper_id, bookmarks)
     return {"status": "success", "bookmark": bookmark}
@@ -1349,24 +1400,34 @@ async def create_bookmark(paper_id: str, request: BookmarkRequest):
 @app.delete("/papers/{paper_id}/bookmarks/{bookmark_id}")
 async def delete_bookmark(paper_id: str, bookmark_id: str):
     """删除书签"""
+    try:
+        BookmarkDB.delete(paper_id, bookmark_id)
+    except Exception as e:
+        print(f"[Bookmarks] MySQL删除失败: {e}")
     bookmarks = _load_bookmarks(paper_id)
     bookmarks = [b for b in bookmarks if b["id"] != bookmark_id]
     _save_bookmarks(paper_id, bookmarks)
     return {"status": "success", "message": "书签已删除"}
 
 
-# ===== 阅读进度 =====
-def _get_progress_path(paper_id: str) -> str:
-    return os.path.join(PARSED_DIR, f"{paper_id}_progress.json")
-
-
+# ===== 阅读进度 —— MySQL主存储，JSON兜底 =====
 @app.get("/papers/{paper_id}/reading-progress")
 async def get_reading_progress(paper_id: str):
     """获取阅读进度"""
-    path = _get_progress_path(paper_id)
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
+    # 先尝试MySQL
+    try:
+        progress = ReadingProgressDB.get(paper_id)
+        if progress:
+            return {"paper_id": paper_id, "progress": progress}
+    except Exception as e:
+        print(f"[Progress] MySQL查询失败: {e}")
+
+    # JSON兜底
+    json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_progress.json")
+    if os.path.exists(json_path):
+        with open(json_path, "r", encoding="utf-8") as f:
             return {"paper_id": paper_id, "progress": json.load(f)}
+
     # 返回默认进度
     papers = load_papers_db()
     total = 0
@@ -1391,11 +1452,18 @@ async def get_reading_progress(paper_id: str):
 @app.post("/papers/{paper_id}/reading-progress")
 async def update_reading_progress(paper_id: str, request: ReadingProgressRequest):
     """更新阅读进度"""
-    path = _get_progress_path(paper_id)
-    existing = {}
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            existing = json.load(f)
+    # 获取累计阅读时间
+    existing_time = 0
+    try:
+        old = ReadingProgressDB.get(paper_id)
+        if old:
+            existing_time = old.get("time_spent_sec", 0)
+    except Exception:
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_progress.json")
+        if os.path.exists(json_path):
+            with open(json_path, "r", encoding="utf-8") as f:
+                old_json = json.load(f)
+                existing_time = old_json.get("time_spent_seconds", 0)
 
     percentage = round(request.current_page / max(request.total_pages, 1) * 100, 1)
 
@@ -1405,32 +1473,49 @@ async def update_reading_progress(paper_id: str, request: ReadingProgressRequest
         "scroll_position": request.scroll_position,
         "percentage": percentage,
         "last_read_at": datetime.now().isoformat(),
-        "time_spent_seconds": existing.get("time_spent_seconds", 0) + 5,
+        "time_spent_seconds": existing_time + 5,
         "completed": percentage >= 100,
     }
 
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(progress, f, ensure_ascii=False, indent=2)
+    # 写入MySQL
+    try:
+        ReadingProgressDB.save(paper_id, progress)
+    except Exception as e:
+        print(f"[Progress] MySQL保存失败: {e}")
+
+    # JSON兜底
+    try:
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_progress.json")
+        os.makedirs(os.path.dirname(json_path), exist_ok=True)
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(progress, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
     return {"status": "success", "progress": progress}
 
 
-# ===== 学习笔记（按页） =====
-def _get_notes_path(paper_id: str) -> str:
-    return os.path.join(PARSED_DIR, f"{paper_id}_learning_notes.json")
-
-
+# ===== 学习笔记（按页）—— MySQL主存储，JSON兜底 =====
 def _load_learning_notes(paper_id: str) -> list:
-    path = _get_notes_path(paper_id)
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    try:
+        return LearningNoteDB.list_by_paper(paper_id)
+    except Exception as e:
+        print(f"[Notes] MySQL查询失败，回退JSON: {e}")
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_learning_notes.json")
+        if os.path.exists(json_path):
+            with open(json_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        return []
 
 
 def _save_learning_notes(paper_id: str, notes: list):
-    with open(_get_notes_path(paper_id), "w", encoding="utf-8") as f:
-        json.dump(notes, f, ensure_ascii=False, indent=2)
+    try:
+        json_path = os.path.join(BASE_DIR, "parsed", f"{paper_id}_learning_notes.json")
+        os.makedirs(os.path.dirname(json_path), exist_ok=True)
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(notes, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 @app.get("/papers/{paper_id}/learning-notes")
@@ -1442,7 +1527,6 @@ async def get_learning_notes(paper_id: str):
 @app.post("/papers/{paper_id}/learning-notes")
 async def create_learning_note(paper_id: str, request: LearningNoteRequest):
     """添加学习笔记"""
-    notes = _load_learning_notes(paper_id)
     note = {
         "id": str(uuid.uuid4())[:8],
         "page_num": request.page_num,
@@ -1451,6 +1535,11 @@ async def create_learning_note(paper_id: str, request: LearningNoteRequest):
         "created_at": datetime.now().isoformat(),
         "updated_at": datetime.now().isoformat(),
     }
+    try:
+        LearningNoteDB.insert(paper_id, note)
+    except Exception as e:
+        print(f"[Notes] MySQL写入失败: {e}")
+    notes = _load_learning_notes(paper_id)
     notes.append(note)
     _save_learning_notes(paper_id, notes)
     return {"status": "success", "note": note}
@@ -1466,6 +1555,10 @@ async def update_learning_note(paper_id: str, note_id: str, request: LearningNot
             n["tags"] = request.tags
             n["page_num"] = request.page_num
             n["updated_at"] = datetime.now().isoformat()
+            try:
+                LearningNoteDB.update(paper_id, note_id, n)
+            except Exception as e:
+                print(f"[Notes] MySQL更新失败: {e}")
             _save_learning_notes(paper_id, notes)
             return {"status": "success", "note": n}
     raise HTTPException(status_code=404, detail="笔记不存在")
@@ -1474,6 +1567,10 @@ async def update_learning_note(paper_id: str, note_id: str, request: LearningNot
 @app.delete("/papers/{paper_id}/learning-notes/{note_id}")
 async def delete_learning_note(paper_id: str, note_id: str):
     """删除学习笔记"""
+    try:
+        LearningNoteDB.delete(paper_id, note_id)
+    except Exception as e:
+        print(f"[Notes] MySQL删除失败: {e}")
     notes = _load_learning_notes(paper_id)
     notes = [n for n in notes if n["id"] != note_id]
     _save_learning_notes(paper_id, notes)
@@ -1484,15 +1581,12 @@ async def delete_learning_note(paper_id: str, note_id: str):
 @app.get("/papers/{paper_id}/citations")
 async def get_paper_citations(paper_id: str):
     """获取论文引用列表（含位置信息，用于导航跳转）"""
-    parsed_path = os.path.join(PARSED_DIR, f"{paper_id}.json")
-    if not os.path.exists(parsed_path):
+    parsed = PaperDB.get_parse_result(paper_id)
+    if not parsed or not parsed.get("parse_result"):
         raise HTTPException(status_code=400, detail="该论文尚未解析")
 
-    with open(parsed_path, "r", encoding="utf-8") as f:
-        result = json.load(f)
-
-    full_text = result.get("parse_result", {}).get("full_text", "")
-    references = result.get("parse_result", {}).get("references", [])
+    full_text = parsed.get("parse_result", {}).get("full_text", "")
+    references = parsed.get("parse_result", {}).get("references", [])
 
     # 为每个引用估算其在全文中的位置，用于跳转
     enriched_refs = []
@@ -1500,7 +1594,7 @@ async def get_paper_citations(paper_id: str):
         pos = full_text.find(ref[:80]) if ref else -1
         # 根据字符位置估算页码
         total_chars = len(full_text)
-        total_pages = result.get("parse_result", {}).get("total_pages", 1)
+        total_pages = parsed.get("parse_result", {}).get("total_pages", 1)
         estimated_page = max(1, int(pos / max(total_chars, 1) * total_pages) + 1) if pos >= 0 else total_pages
 
         enriched_refs.append({
@@ -1533,7 +1627,7 @@ async def get_paper_citations(paper_id: str):
     }
 
 
-# ===== 系统状态 =====
+# ===== [后端A] 系统健康检查 =====
 @app.get("/health")
 async def health_check():
     """健康检查"""
@@ -1557,8 +1651,9 @@ if __name__ == "__main__":
     import uvicorn
     print("🚀 科研文献智能解析系统后端启动中...")
     print(f"📁 上传目录: {UPLOAD_DIR}")
-    print(f"📁 解析结果: {PARSED_DIR}")
+    print(f"📁 导出目录: {EXPORT_DIR}")
     print(f"📁 向量存储: {VECTOR_DIR}")
+    print("💾 数据存储: MySQL（parse_result + report 全部入库）")
     print("🌐 访问地址: http://localhost:8000")
     print("📚 API文档: http://localhost:8000/docs")
     uvicorn.run(app, host="0.0.0.0", port=8000)

@@ -8,6 +8,7 @@ MySQL 数据库连接与操作模块
 import os
 import json
 import struct
+import uuid
 import hashlib
 from datetime import datetime
 from typing import Optional, List, Dict, Any
@@ -105,6 +106,8 @@ CREATE TABLE IF NOT EXISTS papers (
     favorite        TINYINT(1) DEFAULT 0,
     note            TEXT,
     metadata_json   JSON,
+    parse_result_json JSON COMMENT '完整解析结果(full_text/sections/pages/figures/references/metadata)',
+    report_json     JSON COMMENT '研读报告(结构化JSON)',
     created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_status (status),
@@ -419,6 +422,78 @@ class PaperDB:
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) AS cnt FROM papers")
             return cur.fetchone()["cnt"]
+
+    @staticmethod
+    def save_parse_result(paper_id: str, parse_result: Dict, report: Dict = None):
+        """保存完整解析结果（替代 parsed/*.json 文件）"""
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """UPDATE papers SET parse_result_json = %s, updated_at = NOW()
+                   WHERE id = %s""",
+                (json.dumps(parse_result, ensure_ascii=False), paper_id),
+            )
+            if report is not None:
+                cur.execute(
+                    """UPDATE papers SET report_json = %s, updated_at = NOW()
+                       WHERE id = %s""",
+                    (json.dumps(report, ensure_ascii=False), paper_id),
+                )
+
+    @staticmethod
+    def get_parse_result(paper_id: str) -> Optional[Dict]:
+        """获取完整解析结果（替代读取 parsed/*.json）"""
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT parse_result_json, report_json FROM papers WHERE id = %s",
+                (paper_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            result = {}
+            if row.get("parse_result_json"):
+                pr = row["parse_result_json"]
+                result["parse_result"] = json.loads(pr) if isinstance(pr, str) else pr
+            if row.get("report_json"):
+                rp = row["report_json"]
+                result["report"] = json.loads(rp) if isinstance(rp, str) else rp
+            return result if result else None
+
+    @staticmethod
+    def get_parse_result_raw(paper_id: str) -> Optional[Dict]:
+        """获取原始JSON数据（含parse_result和report字段，与旧parsed/*.json格式兼容）"""
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT parse_result_json, report_json FROM papers WHERE id = %s",
+                (paper_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            result = {}
+            if row.get("parse_result_json"):
+                pr = row["parse_result_json"]
+                result["parse_result"] = json.loads(pr) if isinstance(pr, str) else pr
+            if row.get("report_json"):
+                rp = row["report_json"]
+                result["report"] = json.loads(rp) if isinstance(rp, str) else rp
+            # 兼容旧代码也期望 extracted_info 从 parsed 文件读取的场景
+            # extracted_info 已经有独立的 extracted_info 表，但为兼容性从 parse_result 中提取
+            return result
+
+    @staticmethod
+    def has_parse_result(paper_id: str) -> bool:
+        """检查是否有解析结果"""
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT 1 FROM papers WHERE id = %s AND parse_result_json IS NOT NULL",
+                (paper_id,),
+            )
+            return cur.fetchone() is not None
 
 
 class ChunkDB:
@@ -744,6 +819,221 @@ class UserDB:
             return cur.fetchone()["cnt"]
 
 
+class AnnotationDB:
+    """用户批注 CRUD（替代 parsed/*_annotations.json）"""
+
+    @staticmethod
+    def list_by_paper(paper_id: str) -> List[Dict]:
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT id, paper_id, page_num, text_content, highlight, "
+                "color, note, bbox_json, created_at "
+                "FROM user_annotations WHERE paper_id = %s ORDER BY created_at",
+                (paper_id,),
+            )
+            rows = list(cur.fetchall())
+            for r in rows:
+                r["text"] = r.pop("text_content", "")
+                if r.get("bbox_json") and isinstance(r["bbox_json"], str):
+                    r["bbox"] = json.loads(r["bbox_json"])
+                else:
+                    r["bbox"] = r.get("bbox_json")
+                r.pop("bbox_json", None)
+                if isinstance(r.get("created_at"), datetime):
+                    r["created_at"] = r["created_at"].isoformat()
+            return rows
+
+    @staticmethod
+    def insert(paper_id: str, annotation: Dict):
+        anno_id = annotation.get("id", str(uuid.uuid4().hex)[:8])
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """INSERT INTO user_annotations (id, paper_id, page_num, text_content,
+                   highlight, color, note, bbox_json, created_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    anno_id, paper_id,
+                    annotation.get("page_num", 0),
+                    annotation.get("text", ""),
+                    annotation.get("highlight", ""),
+                    annotation.get("color", "#ffeb3b"),
+                    annotation.get("note", ""),
+                    json.dumps(annotation.get("bbox")) if annotation.get("bbox") else None,
+                    annotation.get("created_at", datetime.now().isoformat()),
+                ),
+            )
+        return anno_id
+
+    @staticmethod
+    def delete(paper_id: str, annotation_id: str):
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "DELETE FROM user_annotations WHERE id = %s AND paper_id = %s",
+                (annotation_id, paper_id),
+            )
+
+
+class BookmarkDB:
+    """用户书签 CRUD（替代 parsed/*_bookmarks.json）"""
+
+    @staticmethod
+    def list_by_paper(paper_id: str) -> List[Dict]:
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT id, paper_id, page_num, title, note, created_at "
+                "FROM user_bookmarks WHERE paper_id = %s ORDER BY created_at",
+                (paper_id,),
+            )
+            rows = list(cur.fetchall())
+            for r in rows:
+                if isinstance(r.get("created_at"), datetime):
+                    r["created_at"] = r["created_at"].isoformat()
+            return rows
+
+    @staticmethod
+    def insert(paper_id: str, bookmark: Dict):
+        bm_id = bookmark.get("id", str(uuid.uuid4().hex)[:8])
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """INSERT INTO user_bookmarks (id, paper_id, page_num, title, note, created_at)
+                   VALUES (%s,%s,%s,%s,%s,%s)""",
+                (
+                    bm_id, paper_id,
+                    bookmark.get("page_num", 0),
+                    bookmark.get("title", ""),
+                    bookmark.get("note", ""),
+                    bookmark.get("created_at", datetime.now().isoformat()),
+                ),
+            )
+        return bm_id
+
+    @staticmethod
+    def delete(paper_id: str, bookmark_id: str):
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "DELETE FROM user_bookmarks WHERE id = %s AND paper_id = %s",
+                (bookmark_id, paper_id),
+            )
+
+
+class ReadingProgressDB:
+    """阅读进度 CRUD（替代 parsed/*_progress.json）"""
+
+    @staticmethod
+    def get(paper_id: str) -> Optional[Dict]:
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT * FROM reading_progress WHERE paper_id = %s",
+                (paper_id,),
+            )
+            row = cur.fetchone()
+            if row:
+                if isinstance(row.get("last_read_at"), datetime):
+                    row["last_read_at"] = row["last_read_at"].isoformat()
+                if isinstance(row.get("updated_at"), datetime):
+                    row["updated_at"] = row["updated_at"].isoformat()
+            return row
+
+    @staticmethod
+    def save(paper_id: str, progress: Dict):
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """INSERT INTO reading_progress (paper_id, current_page, total_pages,
+                   scroll_position, percentage, time_spent_sec, completed, last_read_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                   ON DUPLICATE KEY UPDATE
+                   current_page=VALUES(current_page), total_pages=VALUES(total_pages),
+                   scroll_position=VALUES(scroll_position), percentage=VALUES(percentage),
+                   time_spent_sec=VALUES(time_spent_sec), completed=VALUES(completed),
+                   last_read_at=VALUES(last_read_at)""",
+                (
+                    paper_id,
+                    progress.get("current_page", 1),
+                    progress.get("total_pages", 0),
+                    progress.get("scroll_position", 0),
+                    progress.get("percentage", 0),
+                    progress.get("time_spent_seconds", 0),
+                    1 if progress.get("completed") else 0,
+                    progress.get("last_read_at", datetime.now().isoformat()),
+                ),
+            )
+
+
+class LearningNoteDB:
+    """学习笔记 CRUD（替代 parsed/*_learning_notes.json）"""
+
+    @staticmethod
+    def list_by_paper(paper_id: str) -> List[Dict]:
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT * FROM learning_notes WHERE paper_id = %s ORDER BY created_at",
+                (paper_id,),
+            )
+            rows = list(cur.fetchall())
+            for r in rows:
+                if r.get("tags_json") and isinstance(r["tags_json"], str):
+                    r["tags"] = json.loads(r["tags_json"])
+                else:
+                    r["tags"] = r.get("tags_json", [])
+                r.pop("tags_json", None)
+                for k in ("created_at", "updated_at"):
+                    if isinstance(r.get(k), datetime):
+                        r[k] = r[k].isoformat()
+            return rows
+
+    @staticmethod
+    def insert(paper_id: str, note: Dict):
+        note_id = note.get("id", str(uuid.uuid4().hex)[:8])
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """INSERT INTO learning_notes (id, paper_id, page_num, content, tags_json,
+                   created_at, updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    note_id, paper_id,
+                    note.get("page_num", 0),
+                    note.get("content", ""),
+                    json.dumps(note.get("tags", []), ensure_ascii=False),
+                    note.get("created_at", datetime.now().isoformat()),
+                    note.get("updated_at", datetime.now().isoformat()),
+                ),
+            )
+        return note_id
+
+    @staticmethod
+    def update(paper_id: str, note_id: str, note: Dict):
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """UPDATE learning_notes SET page_num=%s, content=%s, tags_json=%s,
+                   updated_at=%s WHERE id=%s AND paper_id=%s""",
+                (
+                    note.get("page_num", 0),
+                    note.get("content", ""),
+                    json.dumps(note.get("tags", []), ensure_ascii=False),
+                    datetime.now().isoformat(),
+                    note_id, paper_id,
+                ),
+            )
+
+    @staticmethod
+    def delete(paper_id: str, note_id: str):
+        with get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "DELETE FROM learning_notes WHERE id = %s AND paper_id = %s",
+                (note_id, paper_id),
+            )
 # =========================================================================
 # 初始化入口（作为脚本运行时）
 # =========================================================================
